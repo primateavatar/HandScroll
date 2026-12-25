@@ -1,6 +1,6 @@
 # HandScroll 2.0
 
-Open **HandScroll**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then the a hand preview and two slim sliders in the bottom right.
+Open **HandScroll**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
 On first use, follow the single action shown. Choose your hand and click **Calibrate** when prompted. Finishing the guide starts the mouse.
 
