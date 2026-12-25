@@ -1,0 +1,910 @@
+import Foundation
+import CoreGraphics
+import AVFoundation
+
+var passed = 0
+func expect(_ value: Bool, _ name: String) {
+    if !value { print("FAIL",name); exit(1) }
+    passed += 1; print("OK",name)
+}
+let openPalm = Hand(palm:Point(0.5,0.5), scale:0.17, grip:nil, gap:0.86, open:true,victory:false,pointing:false)
+func pose(_ x:Double,_ y:Double = 0.50, _ pinch:Bool = false) -> Hand {
+    var h = openPalm
+    h.palm = Point(x,y)
+    if pinch { h.open = false; h.gap = 0.14; h.grip = Point(x,y+0.10) }
+    return h
+}
+func evaluate(_ frames:[[Hand]], _ options:Options = Options(), dt: Double = 0.04, tracking: Tracking = Tracking()) -> [Action] {
+    var engine = Recognizer()
+    return frames.enumerated().compactMap { k, frame in
+        engine.step(frame, at:Double(k)*dt, aspect:16.0/9.0,options:options,tracking:tracking).action
+    }
+}
+let up = (0..<12).map { [pose(0.70,0.35+Double($0)*0.021,true)] }
+let scroll = evaluate(up)
+expect(scroll.count >= 8 && scroll.allSatisfy { if case .scroll(let n) = $0 { return n < 0 };return false }, "Pinch lifts content")
+expect(evaluate(up,Options(invertScroll:true)).allSatisfy { if case .scroll(let n) = $0 { return n > 0 };return false }, "Reverse scroll")
+expect(evaluate((0..<70).map { [pose(0.7,0.5+sin(Double($0))*0.003,true)] }).isEmpty, "Hand tremor rejected")
+expect(evaluate([[pose(0.9,0.26,true)],[pose(0.9,0.3,true)],[],[pose(0.9,0.68,true)]]).isEmpty, "Lost hand resets drag")
+expect(evaluate([[pose(0.9,0.26,true)],[pose(0.9,0.3,true)],[pose(0.9,0.37,true)]],dt:0.3).isEmpty,"Stale frames never drag")
+let right = (0...13).map { [pose(0.45+Double($0)*0.054)] }
+let left = Array(right.reversed())
+expect(evaluate(right) == [.space(-1)], "One desktop per right swipe")
+expect(evaluate(left) == [.space(1)], "Left swipe opens next desktop")
+expect(evaluate(right + left).count == 1, "Rebound suppressed")
+expect(evaluate(right,Options(invertSpaces:true)) == [.space(1)], "Reverse desktop swipe")
+expect(evaluate(right,Options(spaces:false)).isEmpty, "Disable swiping")
+expect(evaluate((0...20).map{ [pose(0.4+Double($0)*0.021,0.3+Double($0)*0.023)] }).isEmpty, "Reject diagonal swipes")
+expect(evaluate((0...40).map{ [pose(0.5+Double($0)*0.009)] }).isEmpty, "Reject slow palm drift")
+let side = (0...11).map { [pose(0.60+0.028*Double($0),0.45,true)] }
+expect(evaluate(side,Options(horizontalZoom:true)).first == .zoom(1) && evaluate(side,Options(horizontalZoom:true)).count >= 2,"One-hand zoom in")
+expect(evaluate(Array(side.reversed()),Options(horizontalZoom:true)).first == .zoom(-1),"One-hand zoom out")
+expect(evaluate(side,Options(horizontalZoom:false)).isEmpty, "No horizontal zoom when disabled")
+let dual = Tracking(mode:.both)
+let both = (0...12).map { i in [pose(0.6-Double(i)*0.016,0.5,true),pose(0.9+Double(i)*0.016,0.5,true)] }
+expect(evaluate(both,tracking:dual).first == .zoom(1) && evaluate(both,tracking:dual).count >= 2,"Two-hand spread")
+expect(evaluate(Array(both.reversed()),tracking:dual).first == .zoom(-1),"Two-hand close")
+expect(evaluate(both,Options(zoom:false),tracking:dual).isEmpty,"Zoom disabled")
+let lock = Array(repeating:[pose(0.45),pose(1.25)],count:34)
+let rest = Array(repeating:[Hand](),count:15)
+expect(evaluate(lock + rest + up + right,tracking:dual) == [.lock(true)], "Lock prevents all input")
+expect(evaluate(lock + lock,tracking:dual) == [.lock(true)], "Holding doesn't unlock")
+expect(evaluate(lock + rest + lock,tracking:dual) == [.lock(true),.lock(false)], "Hands-free unlock")
+var v = openPalm; v.victory = true; v.open = false
+let victory = Array(repeating:[v],count:55)
+expect(evaluate(victory) == [.voice], "V fires once on hold")
+expect(evaluate(Array(victory.prefix(14))).isEmpty,"Short V ignored")
+expect(evaluate(victory,Options(voice:false)).isEmpty,"Disable Skydive")
+var point = openPalm; point.open = false; point.pointing = true; point.joints[.index] = Point(0.8,0.65)
+let aim = Array(repeating:[point],count:10)
+expect(evaluate(aim).isEmpty, "Pointer off by default")
+expect(!evaluate(aim,Options(pointer:true)).isEmpty,"Point to move")
+// Reproduce the café case: a second visible hand must not reset scroll.
+let idleLeft = pose(0.25), idleRight = pose(1.4)
+let leftInFrame = up.map { [idleLeft, $0[0]] }
+let otherAppears = up.enumerated().map { k,f in k < 4 || k == 8 ? f : [idleRight, f[0]] }
+let shuffled = up.enumerated().map { k,f in k.isMultiple(of:2) ? [idleRight,f[0]] : [f[0],idleRight] }
+expect(Tracking().mode == .one && Tracking().side == nil, "One hand, either side by default")
+expect(evaluate(leftInFrame) == scroll, "Right pinch with idle left visible")
+expect(evaluate(shuffled) == scroll, "Left pinch unaffected by observation order")
+expect(evaluate(otherAppears) == scroll, "Idle second hand enters and leaves mid-scroll")
+expect(evaluate(leftInFrame,tracking:dual) == scroll, "Single pinch works in Both hands mode")
+expect(evaluate(leftInFrame,Options(zoom:false),tracking:dual) == scroll, "Two candidates with zoom disabled")
+expect(evaluate(lock + lock).isEmpty, "Two palms never lock in One hand mode")
+expect(evaluate(lock + rest + up) == scroll, "No cooldown from a second visible hand")
+let joins = up.enumerated().map { k,f in [f[0],pose(1.25+Double(k)*0.02,0.48,k>=4)] }
+expect(evaluate(joins) == scroll, "Second pinch cannot steal an active drag")
+let crossing = up.enumerated().map { k,f in [pose(1.05-0.06*Double(k),0.23),f[0]] }
+expect(evaluate(crossing) == scroll, "Crossing the other palm keeps the same scroll anchor")
+let staticPinch = pose(0.25,0.48,true)
+expect(evaluate(up.map { [staticPinch,$0[0]] }).count >= 7, "Moving pinch wins against an already still pinch")
+expect(evaluate(victory.map { [idleRight,$0[0]] }) == [.voice], "V sign works with idle palm")
+expect(evaluate(right.map { [idleRight,$0[0]] }) == [.space(-1)], "Swipe with another open palm")
+func tagged(_ hand:Hand, _ side:Side) -> Hand { var h = hand; h.side = side; return h }
+let named = up.map { [tagged(idleLeft,.left),tagged($0[0],.right)] }
+expect(evaluate(named,tracking:Tracking(side:.left)).isEmpty,"Left selection ignores right pinch")
+expect(evaluate(named,tracking:Tracking(side:.right)) == scroll,"Right selection ignores left palm")
+expect(evaluate(up,tracking:Tracking(side:.right)).isEmpty,"Unidentified hand cannot claim a fixed side")
+expect(evaluate(named,tracking:Tracking(mode:.both,side:.left)) == scroll,"Both ignores saved side filter")
+let pref = Tracking(mode:.one,side:.left)
+let saved = try JSONEncoder().encode(pref)
+let restored = try JSONDecoder().decode(Tracking.self,from:saved)
+expect(restored == pref, "Selection persists across launch")
+var engine = Recognizer()
+for (k,f) in up.prefix(8).enumerated() {
+    _ = engine.step(f,at:Double(k)*0.04,aspect:1.78,options:Options())
+}
+let switched = engine.step([pose(0.7,0.57,true),idleLeft],at:0.32,aspect:1.78,options:Options(),tracking:dual)
+expect(switched.action == nil, "Mode switch discards the previous scroll anchor")
+let dropped = engine.step([pose(1.30,0.33,true)],at:0.36,aspect:1.78,options:Options(),tracking:dual)
+expect(dropped.action == nil, "Losing the controlling hand never posts a jump")
+var preview = Recognizer()
+_ = preview.step(leftInFrame[0],at:0,aspect:1.78,options:Options())
+expect(preview.active?.palm == up[0][0].palm, "Preview follows the chosen hand")
+var j:[Joint:Point] = [.wrist:Point(0.56,0.3),.thumb:Point(0.39,0.47)]
+for (i, group) in [[Joint.indexBase,.indexPIP,.index],[.middleBase,.middlePIP,.middle],[.ringBase,.ringPIP,.ring],[.littleBase,.littlePIP,.little]].enumerated() {
+    let x = 0.48 + Double(i)*0.055
+    j[group[0]]=Point(x,0.48); j[group[1]]=Point(x,0.56); j[group[2]]=Point(x,0.65)
+}
+expect(Hand.read(j)?.open == true, "Open palm geometry")
+j[.ring] = Point(0.59,0.49); j[.little] = Point(0.64,0.50); j[.index] = Point(0.44,0.64)
+expect(Hand.read(j)?.victory == true,"V geometry")
+j[.thumb] = Point(0.44,0.635)
+expect((Hand.read(j)?.gap ?? 1) < 0.32 && Hand.read(j)?.victory == false, "Pinch overrides V")
+j[.wrist] = nil
+expect(Hand.read(j) == nil, "Reject partial hand")
+expect(Output.keyboard(.space(1))?.0 == 124 && Output.keyboard(.space(-1))?.0 == 123, "Arrow keys")
+expect(Output.keyboard(.voice)?.0 == 49 && Output.keyboard(.voice)?.1 == .maskControl,"Skydive Control-Space")
+expect(Output.keyboard(.zoom(1))?.0 == 24 && Output.keyboard(.zoom(-1))?.0 == 27,"App zoom shortcuts")
+if let e = Output.scrollEvent(-45) {
+    expect(e.type == .scrollWheel && e.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == -45, "Pixel wheel event, never posted")
+} else {
+    print("No event server in this session. Wheel event inspection skipped.")
+}
+
+// Cursor tests are entirely in memory. No synthetic input is sent to the desktop.
+let mid = Point(0.5,0.5)
+func finger(_ x:Double = 0.8,_ y:Double = 0.405,_ gap:Double = 0.92,_ side:Side = .right) -> Hand {
+    var hand = pose(x,y,gap < 0.4)
+    hand.open = false; hand.victory = false; hand.pointing = gap > 0.56
+    hand.gap = gap; hand.side = side; hand.grip = Point(x,y+0.14)
+    hand.joints[.index] = Point(x,y+0.22); hand.joints[.thumb] = Point(x+hand.scale*gap,y+0.22)
+    return hand
+}
+let aimed = finger()
+let pressed = finger(0.8,0.405,0.12)
+func series(_ hand:Hand, _ count:Int) -> [[Hand]] { Array(repeating:[hand],count:count) }
+let pointOn = series(aimed,8)
+let squeeze = series(pressed,4)
+let openAgain = series(aimed,2)
+let noHand = Array(repeating:[Hand](),count:8)
+let singleTap = pointOn + squeeze + openAgain
+let holdOn = pointOn + series(pressed,11)
+let dragPath = (1...7).map { [finger(0.8 + Double($0)*0.041, 0.405 + Double($0)*0.019,0.12)] }
+func mouseFrames(_ input:[[Hand]],side:Side? = nil,dt:Double = 0.04,gain:Double = 1.0,hold:Double = 0.30) -> [CursorFrame] {
+    var cursor = Pointer()
+    return input.enumerated().map { index,hands in
+        cursor.step(hands,time:Double(index)*dt,aspect:1.60,side:side,gain:gain,hold:hold)
+    }
+}
+func mouseActions(_ input:[[Hand]],side:Side? = nil) -> [MouseAction] {
+    mouseFrames(input,side:side).flatMap(\.events)
+}
+let shortActions = mouseActions(singleTap)
+expect(mouseActions(series(aimed,3)).isEmpty,"Point requires a deliberate hold")
+expect(mouseActions(pointOn) == [.move(mid)],"Point centers and settles the cursor")
+expect(mouseActions(series(pressed,18)+openAgain).isEmpty,"Arriving pinched never presses")
+expect(mouseActions(series(openPalm,25)).isEmpty,"Open palm parks mouse")
+expect(mouseActions(victory).isEmpty,"V sign does not make mouse events")
+expect(shortActions == [.move(mid),.click(mid)],"Tap is exactly one click at frozen target")
+expect(mouseActions(pointOn + series(pressed,1) + openAgain) == [.move(mid)],"One-frame false pinch ignored")
+expect(mouseActions(pointOn + squeeze + noHand) == [.move(mid)],"Disappearing in a tap cancels it")
+let closing = series(finger(0.796,0.39,0.42),2) + series(finger(0.79,0.38,0.12),3)
+expect(mouseActions(pointOn + closing + openAgain).last == .click(mid),"Closing thumb cannot move the click")
+expect(mouseActions(holdOn + openAgain) == [.move(mid),.down(mid),.up(mid)],"Hold and release are balanced")
+let dragActions = mouseActions(holdOn + dragPath + series(finger(1.087,0.538),2))
+let dragPoints:[Point] = dragActions.compactMap { if case .drag(let p) = $0 { return p }; return nil }
+expect(dragPoints.count >= 6 && dragPoints.last!.x > 0.78 && dragPoints.last!.y < 0.30,"Drag follows right and up")
+expect(dragActions[1] == .down(mid) && dragActions.last == .up(dragPoints.last!),"Drop at last drag location")
+expect(mouseActions(holdOn + noHand) == [.move(mid),.down(mid),.up(mid)],"Tracking loss releases exactly once")
+expect(mouseActions(holdOn + [[]] + squeeze + openAgain) == [.move(mid),.down(mid),.up(mid)],"Single transient missed frame tolerated")
+expect(mouseActions(pointOn + squeeze + [[aimed]] + squeeze + openAgain) == [.move(mid),.down(mid),.up(mid)],"Single false opening cannot split a drag")
+expect(mouseActions(singleTap,side:.left).isEmpty,"Fixed side ignores the other hand")
+expect(mouseActions(singleTap,side:.right) == shortActions,"Fixed side aims and clicks")
+let intruder = finger(0.83,0.405,0.12,.left)
+let mixed = singleTap.enumerated().map { $0.offset.isMultiple(of:2) ? $0.element + [intruder] : [intruder] + $0.element }
+expect(mouseActions(mixed) == shortActions,"Second hand cannot steal control")
+expect(mouseActions(holdOn + series(intruder,8)) == [.move(mid),.down(mid),.up(mid)],"Different hand cannot inherit a drag")
+expect(mouseActions(holdOn + series(finger(1.6,0.10,0.12),8)) == [.move(mid),.down(mid),.up(mid)],"Jumping palm cannot move a held button")
+let early = mouseActions(pointOn + series(pressed,2) + dragPath)
+expect(early.contains(.down(mid)) && early.count > 3,"Prompt motion can start drag early")
+expect(mouseFrames(pointOn + series(pressed,9),hold:0.50).last?.phase == .pinching,"Drag delay adjustable")
+expect(mouseFrames(series(finger(1.4,0.8),8)).last?.position == Point(1,0),"Cursor constrained to top right")
+expect(mouseFrames(series(finger(0.10,0.01),8)).last?.position == Point(0,1),"Cursor constrained to bottom left")
+var loss = Pointer()
+for (n,f) in holdOn.enumerated() { _ = loss.step(f,time:Double(n)*0.04,aspect:1.6,side:nil) }
+expect(loss.isDown && loss.step([pressed],time:2,aspect:1.6,side:nil).events == [.up(mid)],"Stale camera frame releases drag")
+expect(loss.cancel().events.isEmpty && !loss.isDown,"Cancelling twice is harmless")
+var reset = Pointer()
+for (n,f) in holdOn.enumerated() { _ = reset.step(f,time:Double(n)*0.04,aspect:1.6,side:nil) }
+expect(reset.cancel().events == [.up(mid)] && !reset.hasControl,"Pause and mode changes release")
+var drill = PracticeBoard()
+let target = drill.goal, startPoint = drill.center
+drill.accept(CursorFrame(phase:.clicked,position:startPoint,events:[.click(startPoint)]))
+drill.accept(CursorFrame(phase:.dragging,position:target,events:[.down(startPoint),.drag(target)]))
+drill.accept(CursorFrame(phase:.dropped,position:target,events:[.up(target)]))
+expect(drill.drops == 1 && drill.clicks == 1 && drill.center == target && drill.offset == nil,"Practice pad counts click and successful drop")
+let display = CGRect(x:0,y:0,width:1601,height:1001)
+expect(MouseDriver.location(mid,bounds:display) == CGPoint(x:800,y:500),"Mac coordinates use display points")
+var captured:[CGEvent] = []
+let driver = MouseDriver { captured.append($0) }
+if CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:.zero,mouseButton:.left) != nil {
+    for e in dragActions { _ = driver.apply(e,bounds:display,time:1) }
+    expect(captured.first?.type == .mouseMoved && captured[1].type == .leftMouseDown && captured[2].type == .leftMouseDragged && captured.last?.type == .leftMouseUp,"Native macOS event sequence captured without posting")
+    expect(captured.last!.location == captured[captured.count-2].location && !driver.isDown,"Native release uses final drag location")
+    captured.removeAll()
+    _ = driver.apply(.down(mid),bounds:display,time:2)
+    driver.reset(); driver.reset()
+    expect(captured.map(\.type) == [.leftMouseDown,.leftMouseUp],"Driver reset always pairs its own down")
+    captured.removeAll()
+    _ = driver.apply(.click(mid),bounds:display,time:3)
+    expect(captured.map(\.type) == [.leftMouseDown,.leftMouseUp] && !driver.isDown,"Native click is a complete pair")
+    _ = driver.apply(.click(mid),bounds:display,time:3.10)
+    expect(captured.last?.getIntegerValueField(.mouseEventClickState) == 2,"Rapid second tap has double-click count")
+    expect(!driver.apply(.drag(mid),bounds:display,time:4) && !driver.apply(.up(mid),bounds:display,time:4),"No drag or release without owned button")
+} else { print("No native event server, skipped native event construction tests.") }
+
+// Replay the combined control path. No interaction with global system input.
+func united(_ input:[[Hand]],_ selection:Tracking = Tracking(),_ settings: Options = Options(),
+            profile:Calibration = Calibration()) -> [InteractionFrame] {
+    var engine = Interaction()
+    return input.enumerated().map { n, hands in
+        engine.step(hands,time:Double(n)*0.04,aspect:1.6,tracking:selection,
+                    options:settings,profile:profile,current:Point(0.2,0.3))
+    }
+}
+func actions(_ stream:[InteractionFrame]) -> [Action] { stream.compactMap { $0.gesture?.action } }
+func events(_ stream:[InteractionFrame]) -> [MouseAction] { stream.flatMap { $0.cursor.events } }
+func middle(_ x:Double,_ y:Double, side:Side = .right) -> Hand {
+    var h = finger(x,y,0.71,side); h.middleGap = 0.08; return h
+}
+let wheelPath = (0..<12).map { [middle(0.8,0.405+0.017*Double($0))] }
+let wheelResult = united(pointOn+wheelPath+noHand)
+let pixels = actions(wheelResult).compactMap { if case .scroll(let amount) = $0 { return amount }; return nil }
+expect(pixels.count > 6 && pixels.allSatisfy { $0 < 0 }, "Middle finger scrolls without switching modes")
+expect(events(wheelResult) == [.move(mid)], "Scroll does not move pointer or click")
+expect(wheelResult.filter { $0.gesture?.action != nil }.allSatisfy { $0.cursor.position == mid }, "Anchor stays on the chosen window")
+expect(united(wheelPath).last?.cursor.position == Point(0.2,0.3), "Can scroll at the system cursor without reacquiring aim")
+expect(actions(united(wheelPath,Tracking(side:.left))).isEmpty,"Fixed left ignores a middle pinch on the right")
+expect(actions(united(wheelPath,Tracking(),Options(invertScroll:true))).allSatisfy { if case .scroll(let n) = $0 { return n > 0 };return false }, "Combined scroll honours reverse")
+expect(actions(united(pointOn+series(middle(0.8,0.405),25))).isEmpty, "Holding a middle pinch still is silent")
+let otherScroll = middle(0.25,0.5,side:.left)
+let busyOther = wheelPath.enumerated().map { n, h in n.isMultiple(of:2) ? h+[otherScroll] : [otherScroll]+h }
+expect(actions(united(pointOn+busyOther)) == actions(wheelResult), "A second hand cannot hijack a scroll")
+expect(events(united(singleTap)) == shortActions && actions(united(singleTap)).isEmpty, "Index tap cannot scroll the page")
+expect(actions(united(up)).isEmpty && events(united(up)).isEmpty, "Entering pinched is inert in unified mode")
+expect(events(united(holdOn+dragPath+noHand)) == dragActions, "Single mode drag releases on hand loss")
+expect(actions(united(holdOn+dragPath+noHand)).isEmpty, "Drag never activates zoom or desktop gestures")
+expect(events(united(holdOn+dragPath.map { $0 + [staticPinch] }+noHand,dual)) == dragActions, "Two-hand zoom cannot interrupt an active drag")
+expect(actions(united(both,dual)).contains(.zoom(1)) && events(united(both,dual)).isEmpty, "Both pinches zoom without clicking")
+expect(actions(united(both)).isEmpty, "One-hand setting suppresses two-hand zoom")
+expect(actions(united(lock+rest+singleTap+lock,dual)) == [.lock(true),.lock(false)], "Combined lock and unlock")
+expect(events(united(lock+rest+singleTap,dual)).isEmpty, "Locked hands cannot click")
+expect(actions(united(right)) == [.space(-1)],"Open palm switches desktops in combined mode")
+expect(actions(united(pointOn+victory)) == [.voice] && events(united(pointOn+victory)) == [.move(mid)], "One V after aiming sends only Skydive")
+expect(actions(united(victory,Tracking(),Options(voice:false))).isEmpty,"Skydive can be disabled in combined mode")
+let combo = united(singleTap+noHand+pointOn+wheelPath+noHand+victory)
+expect(events(combo) == shortActions + [.move(mid)] && actions(combo) == actions(wheelResult)+[.voice],"Click, scroll, dictate in sequence")
+var bent = aimed; bent.fist = true; bent.pointing = false
+expect(events(united(series(bent,8)+squeeze+series(bent,2))) == shortActions,"An angled fist can aim and click")
+var partly = bent; partly.gap = 0.45; partly.palm = Point(0.79,0.402)
+let compressed = united(series(bent,8)+series(partly,2))
+expect(compressed.last!.cursor.aperture < 0.5 && compressed.last!.cursor.position != mid && compressed.last!.cursor.phase == .aiming,"Partial closure keeps steering without a click")
+j[.wrist] = Point(0.56,0.3); j[.thumb] = Point(0.53,0.51); j[.middle] = Point(0.54,0.515)
+expect(Hand.read(j)?.middlePinch(Calibration()) == true, "Real landmark geometry identifies thumb to middle")
+if let e = Output.scrollEvent(-17,at:CGPoint(x:200,y:331)) {
+    expect(e.location == CGPoint(x:200,y:331) && e.type == .scrollWheel,"Native scroll carries a fixed screen position")
+}
+var calibration = Calibrator(side:.right)
+var clock = 0.0
+func settle(_ list:[Hand],_ n:Int = 35) {
+    for _ in 0..<n {
+        calibration.sample(list,aspect:1.6,at:clock); clock += 0.04
+    }
+}
+let neutral = tagged(pose(0.62,0.21),.right)
+settle([tagged(neutral,.left)])
+expect(calibration.step == .rest,"Calibration honours the selected hand")
+settle([neutral],10); settle([],5); settle([neutral],10)
+expect(calibration.step == .rest, "Calibration cannot bridge a lost hand")
+settle([neutral])
+expect(calibration.step == .center, "Rest captured")
+settle([finger(0.86,0.46,0.72)])
+expect(calibration.step == .edit,"Open gap and neutral centre captured")
+let recommended = calibration.box
+expect(recommended.center.distance(Point(0.86/1.6,0.46)) < 0.0001, "Box centred where the user rests")
+var rotated = recommended; rotated.angle = -14; rotated.constrain()
+let diagonal = rotated.dragging(0,delta:Point(-0.025,0.01))
+expect(diagonal.corners[2].distance(rotated.corners[2]) < 1e-6 && diagonal.width > rotated.width,"Resizing preserves opposite corner")
+expect(abs(diagonal.across.x*diagonal.down.x*1.6*1.6+diagonal.across.y*diagonal.down.y) < 1e-8,"Axes orthogonal in camera pixels after rotation")
+expect(diagonal.dragging(4,delta:Point(-1,1)).corners.allSatisfy(\.inside),"Editor remains on screen")
+for i in 0..<4 {
+    let p = diagonal.corners[i]
+    expect(diagonal.local(p).distance(Calibration.display[i]) < 0.0001,"Rotated handle \(i+1) maps back")
+}
+var adjustable = calibration
+let handle = adjustable.box.corners[3]
+func editorHand(_ p:Point,_ gap:Double) -> [Hand] { [finger(p.x*1.6,p.y,gap)] }
+adjustable.sample(editorHand(handle,0.82),aspect:1.6,at:10)
+adjustable.sample(editorHand(handle,0.12),aspect:1.6,at:10.04)
+expect(adjustable.held == 3,"Air pinch grabs the chosen handle")
+adjustable.sample(editorHand(handle+Point(-0.025,-0.018),0.12),aspect:1.6,at:10.08)
+expect(adjustable.box.width > recommended.width && adjustable.box.height > recommended.height,"Hand resize updates both dimensions")
+adjustable.sample([],aspect:1.6,at:10.12)
+expect(adjustable.held == nil && adjustable.step == .edit,"Lost pinch during setup cannot control the desktop")
+adjustable.recenter()
+for n in 0..<38 { adjustable.sample(editorHand(adjustable.box.corners[0],0.82),aspect:1.6,at:11+Double(n)*0.04) }
+expect(adjustable.step == .trace,"Hands-free dwell starts the trace")
+calibration.beginTrace()
+settle([finger(1.14,0.57)])
+expect(calibration.trace.index == 0 && calibration.trace.coverage == 0,"Wrong starting corner cannot advance")
+func walk(_ session:inout Calibrator,_ clock:inout Double,side:Side,other:[Hand] = [],offset:Double = 0,frames:Int = 28) {
+    let box = session.box, edge = session.trace.side, current = session.trace.index
+    for i in 0...frames {
+        let u = Double(i)/Double(frames)
+        let deviation = (u > 0.05 && u < 0.94) ? offset : 0
+        let delta = edge.isMultiple(of:2) ? Point(0,deviation) : Point(deviation,0)
+        let q = Calibration.display[edge].toward(Calibration.display[(edge+1)%4],u) + delta
+        let p = box.camera(q)
+        let h = finger(p.x*box.aspect,p.y,0.78,side)
+        session.sample([h]+other,aspect:box.aspect,at:clock); clock += 0.04
+        if session.trace.index != current { break }
+    }
+}
+var jumping = calibration
+var badClock = clock
+walk(&jumping,&badClock,side:.right,frames:2)
+expect(jumping.trace.index == 0,"Corner jumps cannot substitute for a measured edge")
+for _ in 0..<4 { walk(&calibration,&clock,side:.right) }
+expect(calibration.step == .trace && calibration.trace.lap == 2,"One lap alone cannot save a calibration")
+var uneven = calibration
+badClock = clock
+walk(&uneven,&badClock,side:.right,offset:0.102)
+expect(uneven.trace.retry && uneven.trace.index == 4,"Inconsistent top edge retries in isolation")
+walk(&uneven,&badClock,side:.right,offset:0.072)
+expect(uneven.trace.index == 5 && !uneven.trace.retry,"Repeatable new reach clears the flagged edge")
+for _ in 0..<3 { walk(&uneven,&badClock,side:.right) }
+expect(uneven.result.corners[0].y < recommended.corners[0].y-0.008,"Repeated undershoot refines top edge")
+uneven.edit()
+expect(uneven.step == .edit && uneven.trace.index == 0 && uneven.result.corrections.isEmpty,"Edit discards stale samples")
+for _ in 0..<4 { walk(&calibration,&clock,side:.right,frames:40) }
+expect(calibration.step == .squeeze && calibration.trace.differences.count == 4,"Clockwise laps at different speeds are compared by position")
+settle([finger(0.86,0.46,0.20)])
+expect(calibration.step == .verify && calibration.check == 0,"Refinement follows pinch capture")
+func inverse(_ profile:Calibration,_ target:Point) -> Point {
+    profile.center + (profile.corners[1]-profile.corners[0])*(target.x-0.5) + (profile.corners[3]-profile.corners[0])*(target.y-0.5)
+}
+let samples15 = calibration.result.targets!
+expect(samples15.count == 9 && samples15[0].x < 0.05 && samples15[0].y < 0.08 && samples15[4].x > 0.95,"Nine checks cover actual edges")
+settle([finger(0.86,0.46,0.72)])
+expect(calibration.check == 0,"Centre cannot satisfy a corner check")
+for (i,t) in samples15.enumerated() {
+    let p = inverse(calibration.result,t)
+    settle([finger(p.x*1.6,p.y,0.72)],17)
+    expect(calibration.check == i+1,"Check \(i+1) recorded exactly once")
+}
+expect(calibration.step == .steady && calibration.check == 9,"All full fits enter personal steadiness measurement")
+var skipLearning = calibration
+skipLearning.skipMeasurement()
+expect(skipLearning.step == .complete && skipLearning.result.steadiness == nil,"Can keep the fitted reach if learning is skipped")
+settle([finger(0.86,0.46,0.72)],76)
+let fit = calibration.result
+expect(calibration.step == .complete && fit.valid && fit.closedGap == 0.2 && fit.openGap == 0.72,"Calibrated gap saved")
+expect(fit.map(Point(0.86,0.46),1.6,gain:1).distance(mid) < 1e-8, "Personal centred aim")
+expect(fit.map(Point(0.57,0.635),1.6,gain:1) == Point(0,0) && fit.map(Point(1.18,0.24),1.6,gain:1,precision:true) == Point(1,1),"Both edges reachable in precision mode")
+expect(fit.map(Point(1.0,0.46),1.6,gain:1,precision:true).x < fit.map(Point(1.0,0.46),1.6,gain:1).x,"Precision reduces movement near the centre")
+let reread = try JSONDecoder().decode(Calibration.self,from:JSONEncoder().encode(fit))
+expect(reread == fit && reread.valid,"Personal settings survive restart")
+var badFit = fit; badFit.corners[0] = fit.center
+expect(!badFit.valid && events(united(singleTap,profile:badFit)).isEmpty,"Reject invalid calibration")
+let sizedOpen = finger(0.86,0.46,0.72)
+expect(events(united(series(sizedOpen,8)+series(finger(0.86,0.46,0.33),4)+series(sizedOpen,2),profile:fit)) == shortActions,"Personalized pinch threshold changes actual click recognition")
+var many = Calibrator(side:nil)
+for n in 0..<40 { many.sample([neutral,tagged(neutral,.left)],aspect:1.6,at:Double(n)*0.04) }
+expect(many.step == .rest && many.progress == 0,"Two hands cannot contaminate one calibration")
+expect(fit.map(Point(0.57,0.635),1.6,gain:0.7,precision:true) == Point(0,0),"Low sensitivity keeps corners reachable")
+var missingTarget = Interaction()
+expect(wheelPath.enumerated().allSatisfy { n,h in
+    missingTarget.step(h,time:Double(n)*0.04,aspect:1.6).gesture?.action == nil
+}, "No scroll without a real target")
+// A deliberately skewed quadrilateral entirely left of the camera's midline.
+let skew = [Point(0.12,0.59),Point(0.37,0.67),Point(0.40,0.39),Point(0.15,0.32)]
+let leftFit = Calibration(center:Point(0.23,0.49),corners:skew,side:.left)
+expect(leftFit.valid,"Left-hand tilted reach accepted")
+for (i,k) in skew.enumerated() {
+    expect(leftFit.map(Point(k.x*1.6,k.y),1.6,gain:1).distance(Calibration.display[i]) < 0.00001,"Skewed corner \(i+1) reaches actual edge")
+    let b = skew[(i+1)%4]
+    let a = k.toward(b,0.5)
+    expect(leftFit.project(a).distance(Calibration.display[i].toward(Calibration.display[(i+1)%4],0.5)) < 0.000001,"Edge \(i+1) stays straight")
+}
+expect(leftFit.project(leftFit.center) == mid,"Left of camera maps to screen centre")
+expect(!Calibration(center:mid,corners:[skew[2],skew[1],skew[0],skew[3]]).valid,"Reject crossed or reversed corners")
+expect(!Calibration(center:mid,corners:skew).valid, "Reject neutral point outside reach")
+expect(!Calibration(center:mid,corners:Array(repeating:mid,count:4)).valid,"Reject a degenerate reach")
+expect(!Calibration(center:mid,corners:[]).valid,"Reject a malformed saved fit")
+var book = Profiles(); book.save(leftFit)
+expect(book.forHand(.left) == leftFit && book.forHand(.right).valid && book.forHand(.right).center.x > 0.5,"Second hand gets a mirrored fallback reach")
+book.save(fit)
+expect(book.forHand(.left) == leftFit && book.forHand(.right) == fit,"Separate hand profiles survive switching")
+let savedProfiles = try JSONDecoder().decode(Profiles.self,from:JSONEncoder().encode(book))
+expect(savedProfiles.left == leftFit && savedProfiles.right == fit,"Both hand profiles round-trip")
+expect(fit.corrections.count == 9,"All nine precision targets sampled")
+var relaxed = finger(0.8,0.405,0.8); relaxed.pointing = false
+var displaced = relaxed; displaced.palm.x = 1.025
+let clutch = united(pointOn+series(relaxed,6)+series(displaced,5)+series(finger(1.025),8))
+expect(clutch.last?.cursor.position?.distance(mid) ?? 1 < 0.001, "Regripping away from the original position does not jump")
+expect(events(clutch) == [.move(mid),.move(mid)],"Clutch never clicks or starts a drag")
+var tucked = pressed; tucked.pinchReachable = false
+expect(events(united(pointOn+series(tucked,12)+noHand)) == [.move(mid)],"Closing into a resting fist cannot click")
+let buttonPoint = AssistMath.pull(mid,rect:CGRect(x:799,y:494,width:70,height:20),bounds:display)
+expect(buttonPoint.x > 0.5 && buttonPoint.x < 0.504,"Optional assist nudges at most five display points")
+expect(AssistMath.pull(mid,rect:CGRect(x:801,y:494,width:70,height:20),bounds:display) == mid,"No pull across control boundaries")
+let rails = Rails(origin:Point(1320,905),display:Point(1601,1001))
+func railHand(_ side:Side, _ rail:Rail, _ f:Double, _ gap:Double = 0.94) -> Hand {
+    let px = (rails.origin.x+Rails.start+Rails.travel*f)/1600
+    let py = (rails.origin.y+rail.y)/1000
+    return finger((0.50+(px-0.5)*0.54)*1.6,0.405-(py-0.5)*0.52,gap,side)
+}
+func hudStream(_ frames:[[Hand]]) -> [RailResult] {
+    var hud = HUDInput()
+    return frames.enumerated().map { k,h in
+        hud.step(h,time:Double(k)*0.04,aspect:1.6,rails:rails,profiles:Profiles(),primary:nil,cursor:nil,gain:1,scroll:1,precision:false)
+    }
+}
+for hand in [Side.left,Side.right] {
+    for r in Rail.allCases {
+        let near = railHand(hand,r,0.35), contact = railHand(hand,r,0.35,0.10)
+        let far = railHand(hand,r,1.24,0.1)
+        let hover = series(near,6), holdFrames = series(contact,6)
+        let feed = hudStream(hover+holdFrames+series(far,6)+series(near,4))
+        let commits = feed.compactMap { $0.committed }
+        expect(feed[4].cue?.rail == r && feed[4].cue?.grabbed == false,"\(hand) finds \(r) track")
+        expect(feed[7].cue?.grabbed == true && feed.dropFirst(6).allSatisfy { $0.exclusive },"HUD captures pinch until released")
+        expect(commits.count == 1 && commits[0].0 == r && commits[0].1 > 1.0,"\(hand) can adjust \(r) beyond screen rail")
+        expect(hudStream(holdFrames+series(near,3)).allSatisfy { $0.committed == nil },"Arriving pinched cannot set speed")
+        expect(hudStream(hover+holdFrames+noHand).allSatisfy { $0.committed == nil },"Missing hand cancels setting")
+        let wrong = railHand(hand == .left ? .right : .left,r,0.35)
+        expect(hudStream(hover+holdFrames+series(wrong,8)).allSatisfy { $0.committed == nil },"Another hand cannot release the captured slider")
+    }
+}
+expect(hudStream(singleTap).allSatisfy { !$0.exclusive && $0.cue == nil },"Outside the HUD an ordinary click is untouched")
+let second = railHand(.right,.pointer,0.46)
+expect(HUDInput.approach([second],selected:.left,aspect:1.6,rails:rails,profiles:Profiles(),gain:1,precision:false) != nil,"Secondary aim cue appears near the speed rail")
+expect(HUDInput.approach([aimed],selected:.left,aspect:1.6,rails:rails,profiles:Profiles(),gain:1,precision:false) == nil,"No secondary pointer on the rest of the desktop")
+expect(HUDInput.approach([second],selected:.right,aspect:1.6,rails:rails,profiles:Profiles(),gain:1,precision:false) == nil,"Primary hand never gets a duplicate pointer")
+var controlSession = Interaction(), hudSession = HUDInput()
+let leftSteps = series(tagged(aimed,.left),8)
+let adjustment = series(second,6) + series(railHand(.right,.pointer,0.46,0.12),3) + series(railHand(.right,.pointer,0.84,0.11),7) + series(second,4)
+var emitted = [MouseAction](), settings = [(Rail,Double)]()
+for (n,hands) in (leftSteps+adjustment.map { [tagged(aimed,.left)]+$0 }).enumerated() {
+    let t = Double(n)*0.04
+    let change = hudSession.step(hands,time:t,aspect:1.6,rails:rails,profiles:Profiles(),
+                                 primary:controlSession.controllingHand,cursor:controlSession.aimed,gain:1,scroll:1,precision:false)
+    if let setting = change.committed { settings.append(setting) }
+    if change.exclusive { controlSession.cancel(); continue }
+    let f = controlSession.step(hands,time:t,aspect:1.6,tracking:Tracking(side:.left))
+    emitted.append(contentsOf:f.cursor.events)
+}
+expect(emitted == [.move(mid)] && settings.count == 1 && settings[0].1 > 1.35,"Right hand grabs HUD while left steers with zero desktop clicks")
+var originalJoints = j
+originalJoints[.index] = Point(0.4,0.63)
+let oldKnuckles = Hand.read(originalJoints)!
+originalJoints[.index] = Point(0.5,0.52); originalJoints[.thumb] = Point(0.5,0.52)
+originalJoints[.indexBase] = Point(0.51,0.486)
+expect(Hand.read(originalJoints)?.palm == oldKnuckles.palm,"Moving the thumb, index tip and index base cannot steer")
+var leftCalibration = Calibrator(side:.left)
+var time14 = 0.0
+func feedLeft(_ p:Point, rest:Bool = false, closed:Bool = false) {
+    for k in 0..<41 {
+        var h = finger((p.x+sin(Double(k))*0.0007)*1.6,p.y,closed ? 0.13 : 1.1,.left)
+        if rest { h.pointing = false }
+        leftCalibration.sample([h,aimed],aspect:1.6,at:time14)
+        time14 += 0.04
+    }
+}
+feedLeft(Point(0.2,0.24),rest:true);feedLeft(leftFit.center)
+expect(leftCalibration.step == .edit,"Left calibration ignores the right hand")
+var tilt = leftCalibration.box; tilt.angle = 17; tilt.constrain()
+leftCalibration.adjust(tilt,dragging:false)
+leftCalibration.beginTrace()
+for _ in 0..<8 { walk(&leftCalibration,&time14,side:.left,other:[aimed]) }
+expect(leftCalibration.step == .squeeze,"Two tilted laps work with an idle second hand")
+feedLeft(leftCalibration.result.center,closed:true)
+expect(leftCalibration.step == .verify && leftCalibration.result.valid,"Full left fit reaches the precision test")
+let rawFit = leftCalibration.result
+for q in rawFit.targets! {
+    let p = inverse(rawFit,q+Point(0.009,0.004))
+    feedLeft(p)
+}
+feedLeft(rawFit.center)
+feedLeft(rawFit.center)
+let tuned = leftCalibration.result
+expect(leftCalibration.step == .complete && tuned.side == .left && tuned.valid,"Left-hand verification finishes after nine holds")
+expect(leftCalibration.averageMiss > 10 && leftCalibration.averageMiss < 18,"Display-point error measured before correction")
+func project15(_ f:Calibration,_ q:Point) -> Point {
+    let p = inverse(f,q)
+    return f.map(Point(p.x*1.6,p.y),1.6,gain:1)
+}
+expect(rawFit.targets!.allSatisfy { project15(tuned,$0+Point(0.009,0.004)).distance($0) < 0.005 },"Offsets correct repeated deviations across the whole display")
+expect(Calibration.display.allSatisfy { project15(tuned,$0).distance($0) < 1e-8 },"Tuning never blocks exact corners")
+expect(tuned.reflected().valid && tuned.reflected().side == .right,"Guided profile mirrors to the other hand")
+let tl = rawFit.corners[0], tr = rawFit.corners[1]
+let stepDown = Point(0,-0.01)
+expect((rawFit.project(tl+stepDown)-rawFit.project(tl)).distance(rawFit.project(tr+stepDown)-rawFit.project(tr)) < 1e-7,"Equal motion at both upper corners gives equal displacement")
+var broken = tuned; broken.corners[0].y -= 0.05
+expect(!broken.valid,"Reject skew in guided profiles")
+var invalidTargets = tuned; invalidTargets.targets = []
+expect(!invalidTargets.valid,"Reject corrupted target data")
+var late = Pointer()
+var moving = [Double]()
+for i in 0..<45 {
+    let p = inverse(rawFit,Point(0.15+0.014*Double(i),0.5))
+    let h = finger(1.6*p.x,p.y,(i == 30 || i == 34) ? 1.21 : 1.30,.left)
+    let frame = late.step([h],time:Double(i)/30,aspect:1.6,side:.left,profile:rawFit)
+    if let p = frame.position { moving.append(p.x) }
+}
+expect(moving.count >= 38 && zip(moving,moving.dropFirst()).allSatisfy { $1 > $0+0.01 },"A 0.09 finger-gap change cannot freeze a sweep")
+expect(abs(moving.last!-(0.15+0.014*44)) < 0.005,"Low-latency sweep stays close to the moving target")
+let gentle = series(finger(0.8,0.405,0.86),2)+series(finger(0.805,0.404,0.70),1)+series(finger(0.81,0.403,0.45),1)
+expect(mouseActions(pointOn+gentle+squeeze+openAgain).last == .click(mid),"Click looks back to steady aim after a moving squeeze")
+var holdEngine = Pointer()
+var holdDistances:[Double] = []
+for n in 0..<100 {
+    let f = Double(n)
+    let h = finger(0.8+0.004*cos(f*2.8),0.405+0.002*sin(f*2.4))
+    if let p = holdEngine.step([h],time:f/30,aspect:1.6,side:.right).position,n > 20 {
+        holdDistances.append(p.distance(mid))
+    }
+}
+expect(holdDistances.count == 79 && holdDistances.reduce(0,+)/79 < 0.002,"Damp alternating micro-movements while holding still")
+let testDisplays = [Point(1024,640),Point(1440,900),Point(1728,1117),Point(3840,2160)]
+expect(testDisplays.allSatisfy { display in
+    Calibration.grid(for:display).allSatisfy { q in
+        min(q.x,1-q.x)*display.x >= 47 && min(q.y,1-q.y)*display.y >= 60
+    }
+},"Rings stay visible near the edges of small and large displays")
+var missing = Calibrator(side:.left)
+for k in 0..<50 {
+    let p = finger(0.8,0.405,0.82,.right)
+    missing.sample([p],aspect:1.6,at:Double(k)/30)
+}
+expect(missing.step == .rest && missing.raw == nil,"Fixed hand cannot be replaced during calibration")
+var warm = Perimeter()
+for n in 0...4 { _ = warm.sample(Point(Double(n)*0.1,0),at:Double(n)*0.04) }
+let progressBefore = warm.coverage
+_ = warm.sample(Point(1,0),at:1.0)
+expect(warm.coverage == progressBefore && warm.index == 0,"A lost section cannot be filled by jumping to a corner")
+let loaded = try JSONDecoder().decode(Profiles.self,from:JSONEncoder().encode(Profiles(left:tuned,right:leftFit.reflected(),latest:.left)))
+expect(loaded.left == tuned && loaded.right?.guided == false,"New and existing hand profiles persist together")
+let unverified = Calibration(center:fit.center,corners:fit.corners,targets:fit.targets)
+for gain in [0.7,1.0,1.8] {
+    for precise in [false,true] {
+        expect(zip(unverified.corners,Calibration.display).allSatisfy { p,edge in
+            unverified.map(Point(p.x*1.6,p.y),1.6,gain:gain,precision:precise).distance(edge) < 1e-8
+        },"Full screen stays reachable at \(gain)× with precision \(precise)")
+    }
+}
+
+// Per-hand motion training and target acquisition use deterministic positions.
+// No Accessibility calls, screenshots or desktop events are needed here.
+let quietProfile = SteadyProfile(radius:Point(0.009,0.003),window:Point(0.16,0.11))
+func vibration(_ t:Double,rate:Double = 6.0) -> Point {
+    let phase = 2*Double.pi*t
+    return Point(0.011*sin(rate*phase)+0.0018*sin(10.7*phase),
+                 0.004*cos(4.3*phase)+0.0008*cos(8.8*phase))
+}
+func train(fps:Double,rate:Double=6.0) -> SteadyProfile? {
+    var m = SteadyMeasurement()
+    for i in 0...Int(3*fps) {
+        let t = Double(i)/fps
+        if let result = m.add(mid+vibration(t,rate:rate),time:t) { return result }
+    }
+    return nil
+}
+for frequency in [4.5,6.0,8.0] {
+    for fps in [24.0,30.0,60.0] {
+        let learned = train(fps:fps,rate:frequency)!
+        expect(learned.valid && learned.radius.x > learned.radius.y*1.9 && abs(learned.radius.x-0.011) < 0.003,"Per-axis amplitude \(frequency) at \(fps) fps")
+        expect(abs(learned.window.x-1/frequency) < 0.025 && abs(learned.window.y-1/4.3) < 0.035,"Time-based period estimate \(frequency) at \(fps) fps")
+        var damp = SteadyFilter()
+        var rawEnergy = 0.0, filteredEnergy = 0.0
+        for n in 0..<Int(fps*4) {
+            let time = Double(n)/fps
+            let signal = vibration(time+0.34,rate:frequency+0.22)
+            let raw = mid+signal*1.5
+            let stable = damp.update(raw,at:time,profile:learned,gain:1.5,mode:.balanced,precision:false)
+            if time > 0.65 {
+                rawEnergy += pow(raw.distance(mid),2)
+                filteredEnergy += pow(stable.distance(mid),2)
+            }
+        }
+        expect(filteredEnergy < rawEnergy*0.17,"Stabilisation tolerates a changed rhythm \(frequency) at \(fps) fps")
+    }
+}
+var shortHold = SteadyMeasurement()
+for i in 0..<40 { _ = shortHold.add(mid,time:Double(i)/30) }
+shortHold.interrupt(2)
+expect(shortHold.progress == 0,"Tracking loss resets the measurement")
+var sweeping = SteadyMeasurement()
+expect((0...100).allSatisfy { n in sweeping.add(Point(0.2+Double(n)*0.005,0.5),time:Double(n)/30) == nil },"A sweep cannot teach the filter to cancel intended motion")
+var trainingFit = tuned
+trainingFit.steadiness = nil
+var learn = Calibrator(refining:trainingFit,display:Point(1440,900))
+for n in 0..<90 { learn.sample([finger(0.7,0.4,1.1,.right)],aspect:1.6,at:Double(n)/30) }
+expect(learn.step == .steady && learn.progress == 0,"Quick training cannot learn the wrong hand")
+for n in 0..<87 {
+    let t = Double(n)/30
+    let pt = inverse(trainingFit,mid+vibration(t))
+    learn.sample([finger(pt.x*1.6,pt.y,0.8,.left),aimed],aspect:1.6,at:4+t)
+}
+var comparison = learn.result
+let fittedMotion = comparison.steadiness
+comparison.steadiness = nil
+expect(learn.step == .complete && comparison == trainingFit && fittedMotion?.valid == true,"Quick hold adds shake measurements without changing reach or pinch")
+let restored16 = try JSONDecoder().decode(Calibration.self,from:JSONEncoder().encode(learn.result))
+expect(restored16 == learn.result && restored16.reflected().steadiness == nil,"Motion profile survives restart without copying it to the opposite hand")
+var malformed = learn.result; malformed.steadiness = SteadyProfile(radius:mid,window:mid)
+expect(!malformed.valid,"Malformed stabilisation data rejected")
+var fastCheck = SteadyFilter(), lagValues = [Double](), stopValues = [Double]()
+for i in 0...65 {
+    let t = Double(i)/30
+    let raw = Point(0.1+min(0.8,0.8*t),0.5)
+    let q = fastCheck.update(raw,at:t,profile:quietProfile,gain:1.5,mode:.balanced,precision:false)
+    if i >= 5 && i < 30 { lagValues.append(abs(q.x-raw.x)/0.8) }
+    if i > 30 { stopValues.append(q.x) }
+}
+expect(stopValues.allSatisfy { $0 <= 0.90001 },"No overshoot after stopping")
+expect(lagValues.max()! < 0.030,"Fast continuous sweeps stay under one frame of filter delay at 30 fps")
+var fineCheck = SteadyFilter(), fine = mid
+for i in 0...60 {
+    let raw = Point(0.5+min(0.006,Double(i)*0.00018),0.5)
+    fine = fineCheck.update(raw,at:Double(i)/30,profile:quietProfile,gain:1.5,mode:.balanced,precision:false)
+}
+expect(fine.x > 0.504,"Deliberate fine movements within the learned range still work")
+expect(fineCheck.update(Point(0.16,0.82),at:3.5,profile:quietProfile,gain:1,mode:.strong,precision:false) == Point(0.16,0.82),"No old filtering state after lost tracking")
+let tinyButton = CGRect(x:810,y:487,width:32,height:26)
+let adjacent = CGRect(x:846,y:487,width:32,height:26)
+func atButton(_ x:Double) -> Point { Point(x/1600,0.5) }
+var field = TargetMotion()
+let initial = field.step(atButton(793),rect:nil,bounds:display,at:0)
+let approach = field.step(atButton(801),rect:tinyButton,bounds:display,at:0.04)
+expect(approach.point.x < atButton(801).x && approach.point.x > initial.point.x && !approach.inside,"Approach slows near the target without crossing its boundary")
+let acquired = field.step(atButton(811),rect:tinyButton,bounds:display,at:0.08)
+expect(acquired.inside && acquired.point.x > atButton(811).x && acquired.point.x <= atButton(816).x,"Guide only inside the button by at most five points")
+let escape = field.step(atButton(807),rect:tinyButton,bounds:display,at:0.12)
+expect(escape.point == atButton(807) && !escape.inside,"Leaving a control releases instantly")
+let pass = field.step(atButton(830),rect:tinyButton,bounds:display,at:0.14)
+expect(pass.point == atButton(830) && !pass.inside,"Quick passes stay free of magnetic clicks")
+expect(TargetMotion.nearest(CGPoint(x:844,y:500),[tinyButton,adjacent]) == nil,"Ambiguous gap between controls ignored")
+expect(TargetMotion.nearest(CGPoint(x:848,y:500),[tinyButton,adjacent]) == adjacent,"Direct hit wins over neighbour")
+for kind in ["AXButton","AXPopUpButton","AXCheckBox","AXRadioButton","AXLink","AXSwitch"] {
+    expect(TargetMotion.eligible(kind,enabled:true,rect:tinyButton) && !TargetMotion.eligible(kind,enabled:false,rect:tinyButton),"Only enabled \(kind) eligible")
+}
+expect(!TargetMotion.eligible("AXTextField",enabled:true,rect:tinyButton) && !TargetMotion.eligible("AXButton",enabled:true,rect:display),"No pull on text fields or large surfaces")
+var aimedClicks = [MouseAction](), assistedPointer = Pointer(), targetCalls = 0
+let nudged = Point(0.502,0.5)
+for (i,h) in singleTap.enumerated() {
+    let output = assistedPointer.step(h,time:Double(i)*0.04,aspect:1.6,side:.right,assist:{ _ in
+        targetCalls += 1; return AssistedAim(point:nudged,inside:true)
+    })
+    aimedClicks.append(contentsOf:output.events)
+}
+expect(aimedClicks == [.move(nudged),.click(nudged)] && targetCalls == pointOn.count,"One click lands at the assisted pointer location with no new assist during pinch")
+var scrollingHelp = Interaction(), scrollCalls = 0
+for (n,frame) in (pointOn+wheelPath).enumerated() {
+    _ = scrollingHelp.step(frame,time:Double(n)*0.04,aspect:1.6,assist:{ p in
+        scrollCalls += 1;return AssistedAim(point:p)
+    })
+}
+expect(scrollCalls == pointOn.count,"Scroll locks out target assistance")
+var draggingHelp = Pointer(), dragCalls = 0
+for (n,frame) in (holdOn+dragPath).enumerated() {
+    _ = draggingHelp.step(frame,time:Double(n)*0.04,aspect:1.6,side:.right,assist:{ p in
+        dragCalls += 1;return AssistedAim(point:p)
+    })
+}
+expect(dragCalls == pointOn.count,"An active drag never grabs a passing button")
+var slowEngine = SteadyFilter(), slowLag = [Double]()
+let broadMotion = SteadyProfile(radius:Point(0.020,0.020),window:Point(0.10,0.12))
+for n in 0..<100 {
+    let t = Double(n)/30
+    let physical = Point(0.2+0.25*max(0,t-0.5),0.5)
+    let p = slowEngine.update(physical,at:t,profile:broadMotion,gain:1.5,mode:.balanced,precision:false)
+    if t > 1.1 { slowLag.append(abs(physical.x-p.x)/0.25) }
+}
+expect(slowLag.max()! < 0.02,"Large shake measurements do not suppress a sustained slow approach")
+var reachEdge = SteadyFilter()
+for i in 0...30 {
+    let t = Double(i)/30
+    let edge = reachEdge.update(i < 15 ? mid : Point(1,0),at:t,profile:broadMotion,gain:1.5,mode:.strong,precision:true)
+    if i == 30 { expect(edge == Point(1,0),"Strong damping still reaches exact display boundaries") }
+}
+var practiceHelp = TargetMotion(), lastNudge = mid
+let buttonBox = CGRect(x:799,y:494,width:70,height:20)
+for k in 0..<150 { lastNudge = practiceHelp.step(mid,rect:buttonBox,bounds:display,at:Double(k)/30).point }
+expect(lastNudge.distance(mid) < 0.004 && lastNudge.x > mid.x,"Guidance cannot build up while dwelling")
+
+// A folded index can touch the thumb throughout the gesture. Exercise the
+// actual landmark decoder before the combined pointer/gesture dispatcher.
+let raisedJoints:[Joint:Point] = [
+    .wrist:Point(0.80,0.29), .thumb:Point(0.737,0.464),
+    .indexBase:Point(0.735,0.461), .indexPIP:Point(0.732,0.518), .index:Point(0.739,0.465),
+    .middleBase:Point(0.79,0.475), .middlePIP:Point(0.794,0.56), .middle:Point(0.795,0.655),
+    .ringBase:Point(0.845,0.463), .ringPIP:Point(0.851,0.525), .ring:Point(0.844,0.46),
+    .littleBase:Point(0.895,0.438), .littlePIP:Point(0.898,0.495), .little:Point(0.887,0.448)
+]
+let raisedRight = tagged(Hand.read(raisedJoints)!,.right)
+let raisedLeft = tagged(Hand.read(raisedJoints.mapValues { Point(1.6-$0.x,$0.y) })!,.left)
+let bird = series(raisedRight,32)
+expect(raisedRight.middleRaised && raisedLeft.middleRaised,"Isolated raised middle finger works on either hand")
+expect(raisedRight.gap < 0.1 && !raisedRight.pinched() && !raisedRight.pinchReachable &&
+       !raisedRight.middlePinch(Calibration()) && !raisedRight.canAim(Calibration()),
+       "Tucked thumb cannot initiate click, scroll, aim or HUD pinch")
+var unseenThumb = raisedJoints
+unseenThumb[.thumb] = nil
+expect(Hand.read(unseenThumb)?.middleRaised == true,"A hidden thumb is allowed")
+for key in [Joint.index, .ring, .little, .middle, .indexPIP, .ringPIP, .middlePIP, .littlePIP] {
+    var incomplete = raisedJoints
+    incomplete[key] = nil
+    expect(Hand.read(incomplete)?.middleRaised != true,"Missing \(key) cannot prove a raised middle finger")
+}
+for key in [Joint.index,.ring,.little] {
+    var extraFinger = raisedJoints
+    extraFinger[key]!.y = 0.636
+    expect(Hand.read(extraFinger)?.middleRaised == false,"Another extended \(key) rejects minimise")
+}
+var foldedJoints = raisedJoints
+foldedJoints[.middle] = Point(0.79,0.449)
+expect(Hand.read(foldedJoints)?.middleRaised == false,"Relaxed fist ignored")
+var obscured = raisedJoints
+obscured[.ring] = nil
+obscured[.ringDIP] = Point(0.848,0.49)
+let hiddenTip = tagged(Hand.read(obscured)!,.right)
+let intermittent = (0...28).map { [$0.isMultiple(of:3) ? hiddenTip : raisedRight] }
+expect(actions(united(intermittent)) == [.minimize],"Intermittently hidden tip with a visibly curled joint keeps the same countdown")
+obscured[.ringDIP] = Point(0.848,0.565)
+expect(Hand.read(obscured)?.middleRaised == false,"An upward last joint with no tip cannot count as folded")
+obscured[.ringDIP] = Point(0.848,0.49)
+obscured[.index] = nil
+obscured[.indexDIP] = Point(0.732,0.485)
+expect(Hand.read(obscured)?.middleRaised == false,"Two missing folded tips are too ambiguous")
+let slantedSign = raisedJoints.mapValues { p in
+    let dx = p.x-0.80, dy = p.y-0.29
+    return Point(0.80+0.866*dx-0.5*dy,0.29+0.5*dx+0.866*dy)
+}
+expect(Hand.read(slantedSign)?.middleRaised == true,"Thirty degrees of wrist tilt still works")
+let sidewaysSign = raisedJoints.mapValues { Point(0.8 + $0.y - 0.46,0.5 - $0.x + 0.8) }
+expect(Hand.read(sidewaysSign)?.middleRaised == false,"Sideways and horizontal poses ignored")
+var thumbNearTip = raisedJoints
+thumbNearTip[.thumb] = Point(0.795,0.65)
+expect(Hand.read(thumbNearTip)?.middleRaised == false,"Touching the middle fingertip is never the raised sign")
+let longBird = united(series(raisedRight,220))
+expect(actions(longBird) == [.minimize] && events(longBird).isEmpty,"Long hold minimises one window only, without mouse events")
+expect(longBird[0].beganMinimize && abs(longBird[6].progress - 0.5) < 0.001 &&
+       longBird.firstIndex(where:{ $0.gesture?.action == .minimize }) == 12,"Countdown reaches fire at 0.48 seconds")
+expect(actions(united(series(raisedRight,11)+rest)).isEmpty,"Lowering before the hold ends cancels")
+expect(actions(united(series(raisedRight,9)+[[],[],[]]+series(raisedRight,9))).isEmpty,"A missing hand interrupts the countdown")
+expect(actions(united(bird+noHand+bird)) == [.minimize],"Brief loss cannot minimise a second window")
+expect(actions(united(bird+rest+bird)) == [.minimize,.minimize],"Lowering and raising again minimises once more")
+expect(actions(united(bird,Tracking(side:.left))).isEmpty,"Unselected hand cannot minimise")
+expect(actions(united(series(raisedLeft,30),pref)) == [.minimize],"Left-hand selection can minimise")
+expect(actions(united(bird.map { $0+[idleRight] },dual)) == [.minimize],"Visible idle hand in Both does not block minimise")
+expect(actions(united(Array(repeating:[raisedLeft,raisedRight],count:40),dual)).isEmpty,"Two simultaneous signs are ambiguous")
+expect(actions(united(series(raisedRight,9)+series(raisedLeft,9))).isEmpty,"Cannot hand off an unfinished countdown")
+var farSign = raisedRight
+farSign.palm.x += 0.26
+expect(actions(united(series(raisedRight,10)+series(farSign,10))).isEmpty,"A fast hand jump resets the hold")
+var drifting = raisedRight
+let naturalMotion = (0..<36).map { n -> [Hand] in
+    drifting.palm.x = raisedRight.palm.x + sin(Double(n))*0.012
+    return [drifting]
+}
+expect(actions(united(naturalMotion)) == [.minimize],"Small variations in position still permit a deliberate hold")
+let toBird = united(pointOn+bird+rest)
+expect(actions(toBird) == [.minimize] && events(toBird) == [.move(mid)],"Raising from active aim avoids clicks")
+expect(events(united(pointOn+squeeze+bird)) == [.move(mid)],"Folding into the sign cancels an uncommitted tap")
+let birdAndDrag = united(holdOn + Array(repeating:[pressed,raisedLeft],count:32) + openAgain,dual)
+expect(actions(birdAndDrag).isEmpty && events(birdAndDrag) == [.move(mid),.down(mid),.up(mid)],"Another hand cannot interrupt a drag")
+let birdAndScroll = united(Array(repeating:[middle(0.8,0.405),raisedLeft],count:36),dual)
+expect(actions(birdAndScroll).isEmpty && birdAndScroll.last?.cursor.phase == .scrolling,"A second sign cannot hijack scrolling")
+let birdPlusPinch = united(Array(repeating:[pressed,raisedLeft],count:35),dual)
+expect(actions(birdPlusPinch).isEmpty && events(birdPlusPinch).isEmpty,"Tucked thumb and another pinch cannot zoom")
+expect(actions(united(lock+bird+rest+lock,dual)) == [.lock(true),.lock(false)],"Locked mode blocks minimising")
+expect(actions(united(victory+rest+bird)) == [.voice,.minimize],"Skydive V and minimise remain distinct")
+expect(Output.keyboard(.minimize) == nil,"Minimise never sends a key to the foreground app")
+let oldSettings = Data(#"{"speed":1.5,"invertScroll":true,"invertSpaces":false,"spaces":true,"zoom":true,"horizontalZoom":false,"voice":false,"pointer":false}"#.utf8)
+var legacySettings = try JSONDecoder().decode(Options.self,from:oldSettings)
+expect(legacySettings.minimizeEnabled && !legacySettings.voice && legacySettings.speed == 1.5 && legacySettings.invertScroll,
+       "1.6 gesture settings survive migration with minimise enabled")
+legacySettings.minimizeEnabled = false
+let birdOff = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(legacySettings))
+expect(!birdOff.minimizeEnabled && actions(united(bird,Tracking(),birdOff)).isEmpty,"Minimise toggle persists and disables action")
+var interrupted = Interaction()
+for n in 0..<9 { _ = interrupted.step([raisedRight],time:Double(n)*0.04,aspect:1.6) }
+expect(interrupted.step([raisedRight],time:1.1,aspect:1.6).beganMinimize,"Stale camera frames restart the full hold")
+interrupted.cancel()
+expect(interrupted.step([raisedRight],time:1.2,aspect:1.6).beganMinimize,"Input reset drops all partial progress")
+
+// Focus can change between windows of the same app. Exercise the production
+// commit path using fake targets so tests cannot minimise the user's windows.
+var focusID:Int? = 11
+var reads = 0
+var minimized = [Int]()
+var allowedWindow = true
+var windows = WindowMinimizer(focused:{ reads += 1; return focusID },minimize:{ id in
+    if allowedWindow { minimized.append(id) }
+    return allowedWindow
+})
+let begin = longBird[0], partial = longBird[10], commit = longBird[12]
+_ = windows.update(begin,pending:true,live:false)
+expect(windows.update(commit,pending:false,live:false) == "Minimise detected" && reads == 0 && minimized.isEmpty,
+       "Practice reports the sign without even querying real windows")
+_ = windows.update(begin,pending:true,live:true)
+focusID = 12
+_ = windows.update(partial,pending:true,live:true)
+expect(windows.update(commit,pending:false,live:true) == "Window changed" && minimized.isEmpty,"Changing focus during a hold cancels the action")
+focusID = nil
+_ = windows.update(begin,pending:true,live:true)
+focusID = 13
+expect(windows.update(commit,pending:false,live:true) == "No window available" && minimized.isEmpty,"A window that appears late cannot be targeted")
+_ = windows.update(begin,pending:true,live:true)
+_ = windows.update(InteractionFrame(),pending:false,live:true)
+expect(windows.update(commit,pending:false,live:true) == "No window available" && minimized.isEmpty,"Cancellation releases the bound window")
+_ = windows.update(begin,pending:true,live:true)
+allowedWindow = false
+expect(windows.update(commit,pending:false,live:true) == "Can't minimise" && minimized.isEmpty,"Unsupported windows do not fall back to another action")
+allowedWindow = true
+_ = windows.update(begin,pending:true,live:true)
+expect(windows.update(commit,pending:false,live:true) == "Minimised" && minimized == [13],"Exactly the initially focused window minimises")
+_ = windows.update(commit,pending:false,live:true)
+expect(minimized == [13],"Already committed target cannot be reused")
+
+// Check the same route used by Controller for every frame and panel transition.
+func setupStep(camera:AVAuthorizationStatus = .authorized, asking:Bool = false, access:Bool = true,
+               ready:Bool = true, paused:Bool = false, locked:Bool = false, problem:String? = nil,
+               calibrating:Bool = false, calibrated:Bool = true) -> DesktopSetup {
+    .next(camera:camera,asking:asking,accessibility:access,ready:ready,paused:paused,locked:locked,
+          problem:problem,calibrating:calibrating,calibrated:calibrated)
+}
+let missingAX = setupStep(access:false)
+expect(missingAX == .accessibility && missingAX.button == "Allow mouse control",
+       "A camera alone is insufficient for mouse control")
+expect(missingAX.detail.contains("HandScroll"),"Prompt identifies the exact Accessibility entry")
+expect(setupStep(camera:.notDetermined,access:false,ready:false) == .requestCamera,"First launch starts at Camera")
+expect(setupStep(camera:.denied,access:false,ready:false) == .cameraSettings,"Denied Camera directs users to Settings")
+expect(setupStep(camera:.restricted) == .restricted,"Camera restrictions are explained")
+expect(setupStep(asking:true).button == nil,"One camera prompt at a time")
+expect(setupStep(ready:false) == .warmingUp,"Requires a real camera frame")
+expect(setupStep(locked:true) == .unlock && setupStep(locked:true).surface(settings:false) == .hud,
+       "A lock stays locked and either gesture or HUD can unlock")
+expect(setupStep(paused:true) == .resume && setupStep(access:false,paused:true) == .resume,"Explicit pause wins")
+expect(setupStep(problem:"Camera unavailable").detail == "Camera unavailable","Show the real failure")
+expect(setupStep(calibrating:true).surface(settings:true) == .guide,"Calibration over Settings is exclusive")
+expect(setupStep(calibrated:false) == .calibrate && setupStep(calibrated:false).accepts(.calibrate),
+       "Only an uncalibrated hand sees the calibration prompt")
+expect(setupStep().surface(settings:false) == .hud && setupStep().button == nil,"No start button or setup after launch")
+expect(setupStep().surface(settings:true) == .settings && !setupStep().allowsInput(settings:true,sleeping:false),
+       "A refresh never defeats deliberate Settings or Practice")
+expect(!missingAX.accepts(.calibrate) && !setupStep().accepts(.accessibility),
+       "Permission changes invalidate stale prompt actions")
+let regrant19 = [setupStep(ready:false),setupStep(),missingAX,missingAX,setupStep(),setupStep(paused:true),
+                 setupStep(ready:false),setupStep(),setupStep(calibrating:true),setupStep()]
+expect(regrant19.map { $0.allowsInput(settings:false,sleeping:false) } ==
+       [false,true,false,false,true,false,false,true,false,true],"Automatic startup, revoke, regrant, resume and finish calibration")
+var combinations19 = 0
+var allowed19 = 0
+for authorization in [AVAuthorizationStatus.notDetermined,.denied,.restricted,.authorized] {
+    for bits in 0..<1024 {
+        let step = setupStep(camera:authorization,asking:bits&1 != 0,access:bits&2 != 0,ready:bits&4 != 0,
+                             paused:bits&8 != 0,locked:bits&16 != 0,problem:bits&32 != 0 ? "Busy" : nil,
+                             calibrating:bits&64 != 0,calibrated:bits&128 != 0)
+        let settings = bits&256 != 0, sleeping = bits&512 != 0
+        let enabled = step.allowsInput(settings:settings,sleeping:sleeping)
+        combinations19 += 1
+        if enabled { allowed19 += 1 }
+        precondition(enabled == (authorization == .authorized && bits == 134))
+        if enabled { precondition(step.surface(settings:settings) == .hud && step.button == nil) }
+        precondition(step.button?.isEmpty != true && !step.detail.isEmpty)
+    }
+}
+expect(combinations19 == 4096 && allowed19 == 1,"Only fully ready can drive macOS across 4,096 states")
+let tapMiddle = series(middle(0.8,0.405),4)
+let aimedSecondary = pointOn + tapMiddle + openAgain
+expect(events(united(aimedSecondary)) == [.move(mid),.rightClick(mid)],"Middle tap is one right-click at the original aim")
+expect(events(united(tapMiddle+openAgain)).isEmpty,"Arriving with thumb and middle joined cannot right-click")
+expect(events(united(pointOn+tapMiddle+noHand)) == [.move(mid)],"Losing the hand cancels a secondary click")
+expect(events(united(pointOn+series(middle(0.8,0.405),15)+openAgain)) == [.move(mid)],"Lingering never right-clicks")
+expect(events(united(pointOn+wheelPath+openAgain)) == [.move(mid)],"A scroll cannot also right-click")
+expect(events(united(pointOn+tapMiddle+series(intruder,3))) == [.move(mid)],"Other hand cannot release a secondary click")
+var noSecondary = Options(); noSecondary.rightClickEnabled = false
+expect(events(united(aimedSecondary,Tracking(),noSecondary)) == [.move(mid)],"Secondary click can be disabled")
+var secondaryEvents = [CGEvent]()
+let secondaryDriver = MouseDriver { secondaryEvents.append($0) }
+expect(secondaryDriver.apply(.rightClick(mid),bounds:display,time:0) &&
+       secondaryEvents.map(\.type) == [.rightMouseDown,.rightMouseUp] &&
+       secondaryEvents.allSatisfy { $0.getIntegerValueField(.mouseEventButtonNumber) == 1 && $0.location == CGPoint(x:800,y:500) },
+       "Real native right-click events captured in memory")
+let rotatedSign = raisedJoints.mapValues { p -> Point in
+    let x = p.x - 0.8, y = p.y - 0.29
+    return Point(0.8 + 0.53*x - 0.848*y,0.29 + 0.848*x + 0.53*y)
+}
+expect(Hand.read(rotatedSign)?.middleRaised == true,"A 58-degree wrist tilt is valid")
+expect(actions(united(series(raisedRight,7)+[[]]+series(raisedRight,8))) == [.minimize],"Brief loss pauses the minimise countdown")
+expect(actions(united(series(raisedRight,10)+[[],[],[]])).isEmpty,"A missing pose cannot finish minimising")
+let shortSweep = (0...7).map { [pose(0.52+Double($0)*0.028,0.5+Double($0)*0.009)] }
+var patchySweep = shortSweep; patchySweep[4] = []
+expect(actions(united(series(pose(0.52),20)+shortSweep)) == [.space(-1)],"A paused palm can start a short sweep")
+expect(actions(united(patchySweep)) == [.space(-1)],"One missed frame does not eat a swipe")
+expect(actions(united(shortSweep+Array(shortSweep.reversed()))) == [.space(-1)],"Return sweep is suppressed")
+expect(actions(united(series(pose(0.52),6)+series(pose(0.72),7))).isEmpty,"A tracking jump is not a swipe")
+print("\(passed) checks passed. No system input posted.")

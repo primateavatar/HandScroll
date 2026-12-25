@@ -1,0 +1,144 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = Controller()
+    private var item: NSStatusItem!
+    private var panel: NSPanel!
+    private lazy var cursor = CursorHalo()
+    private var presentation:Surface?
+    private var deferredLayout = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let bar = NSMenu()
+        let root = NSMenuItem()
+        bar.addItem(root)
+        let menu = NSMenu()
+        menu.addItem(withTitle:"Settings…",action:#selector(toggle),keyEquivalent:",").target = self
+        menu.addItem(withTitle:"Quit HandScroll",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        root.submenu = menu
+        NSApp.mainMenu = bar
+        item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        item.button?.target = self
+        item.button?.action = #selector(toggle)
+        model.updateIcon = { [weak self] symbol, state in self?.icon(symbol,state) }
+        model.drawPointer = { [weak self] frame in
+            if let frame { self?.cursor.update(frame) }
+            else { self?.cursor.hide() }
+        }
+        model.resize = { [weak self] in self?.scheduleLayout() }
+        icon("circle.circle.fill","Starting")
+        panel = NSPanel(contentRect:NSRect(x:0,y:0,width:418,height:540),
+                        styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        panel.title = "HandScroll"
+        panel.isReleasedWhenClosed = false
+        panel.isMovableByWindowBackground = false
+        panel.hidesOnDeactivate = false
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.transient]
+        model.start()
+        layout()
+        panel.orderFrontRegardless()
+    }
+    func applicationDockMenu(_ sender:NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(withTitle:model.settingsOpen ? "Done" : "Settings…",action:#selector(toggle),keyEquivalent:"").target = self
+        if !model.calibrating {
+            menu.addItem(withTitle:model.paused ? "Resume" : "Pause",action:#selector(pause),keyEquivalent:"").target = self
+        }
+        return menu
+    }
+    @objc private func pause() { model.togglePause() }
+    private func icon(_ symbol:String, _ state:String) {
+        let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"HandScroll")
+        img?.isTemplate = true
+        item.button?.image = img
+        item.button?.toolTip = "HandScroll • " + state
+    }
+    @objc private func toggle() {
+        if model.calibrating { model.cancelCalibration() }
+        else { model.toggleSettings() }
+    }
+    private func scheduleLayout() {
+        guard !deferredLayout else { return }
+        deferredLayout = true
+        DispatchQueue.main.async { [weak self] in
+            self?.deferredLayout = false
+            self?.layout()
+        }
+    }
+    private func layout() {
+        guard let screen = NSScreen.screens.first, let panel else { return }
+        let bounds = screen.visibleFrame.insetBy(dx:16,dy:14)
+        if model.setupHeight != bounds.height { model.setupHeight = bounds.height }
+        let mode = model.surface
+        if presentation != mode {
+            presentation = mode
+            panel.hasShadow = mode == .settings || mode == .prompt
+            panel.level = mode == .guide ? .statusBar : .floating
+            if mode == .guide {
+                let host = NSHostingView(rootView:ReachGuide(model:model))
+                host.sizingOptions = []
+                panel.contentView = host
+            } else if mode == .prompt {
+                let host = NSHostingView(rootView:LaunchCard(model:model))
+                host.sizingOptions = [.intrinsicContentSize]
+                panel.contentView = host
+            } else if mode == .settings {
+                let host = NSHostingView(rootView:Panel(model:model))
+                host.sizingOptions = [.intrinsicContentSize]
+                panel.contentView = host
+            } else {
+                let host = NSHostingView(rootView:CompactHUD(model:model))
+                host.sizingOptions = []
+                panel.contentView = host
+            }
+        }
+        guard let content = panel.contentView else { return }
+        let frame:NSRect
+        model.railGeometry = nil
+        if mode == .guide {
+            frame = screen.frame
+        } else {
+            let width = mode == .settings ? 418.0 : (mode == .prompt ? LaunchCard.width : Rails.width)
+            let height = mode != .hud ? min(bounds.height,ceil(content.fittingSize.height)) : Rails.height + (model.showMonitor ? HandMonitor.height : 0)
+            frame = NSRect(x:bounds.maxX-width,y:bounds.minY,width:width,height:height)
+            if mode == .hud {
+                model.railGeometry = Rails(origin:Point(frame.minX-screen.frame.minX,screen.frame.maxY-frame.minY-Rails.height),
+                                           display:Point(screen.frame.width,screen.frame.height))
+            }
+        }
+        if panel.frame != frame {
+            panel.setFrame(frame,display:true)
+            panel.invalidateShadow()
+        }
+    }
+    func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool) -> Bool {
+        if panel != nil {
+            if model.settingsOpen && !model.calibrating { model.toggleSettings() }
+            else { model.refresh() }
+            panel.orderFrontRegardless()
+        }
+        return true
+    }
+    func applicationWillTerminate(_ notification:Notification) { model.shutdown() }
+}
+
+// Import only local calibration and gesture values from the prototype, once.
+let defaults = UserDefaults.standard
+if !defaults.bool(forKey:"imported19") {
+    let old = defaults.persistentDomain(forName:"local.rexmachina.HandScrollMouse") ?? [:]
+    for key in ["reachProfiles16","reachProfiles15","reachProfiles14","fistHand","handSelection","gestureOptions",
+                "mouseGain","mouseHold","marblePrecision","assistButtons","stabilityMode"] where defaults.object(forKey:key) == nil {
+        if let value = old[key] { defaults.set(value,forKey:key) }
+    }
+    defaults.set(true,forKey:"imported19")
+}
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.setActivationPolicy(.regular)
+app.delegate = delegate
+app.run()

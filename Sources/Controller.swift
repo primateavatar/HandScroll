@@ -1,0 +1,492 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+import QuartzCore
+
+final class Controller: ObservableObject {
+    enum WindowHint: Equatable {
+        case hold(Double)
+        case result(String)
+    }
+    private let camera = Camera()
+    private var input = Interaction()
+    private var minimizer = WindowMinimizer(focused:FocusedWindow.current, minimize:{ $0.minimize() })
+    @Published private(set) var windowHint: WindowHint?
+    private var hintUntil = -100.0
+    private let driver = MouseDriver()
+    private var hud = HUDInput()
+    private let targets = TargetAssist()
+    private var practiceMotion = TargetMotion()
+    var railGeometry: Rails?
+    @Published private(set) var cue: RailCue?
+    @Published var assist = (UserDefaults.standard.object(forKey:"assistButtons") as? Bool) ?? true {
+        didSet { resetInput(); UserDefaults.standard.set(assist,forKey:"assistButtons") }
+    }
+    @Published var stability = Stability(rawValue:UserDefaults.standard.string(forKey:"stabilityMode") ?? "") ?? .balanced {
+        didSet { resetInput(); UserDefaults.standard.set(stability.rawValue,forKey:"stabilityMode") }
+    }
+    private var watchdog: Timer?
+    private var timer: Timer?
+    private var suspendedUntil = -100.0
+    private var running = false
+    private var generation = 0
+    private var lastFrame = 0.0
+    private var lastUI = 0.0
+    private var sleeping = false
+    @Published private(set) var askedAX = false
+    @Published private var askingCamera = false
+    private var icon = ""
+    private var until = -100.0
+    private var recent = ""
+    var updateIcon: ((String,String) -> Void)?
+    var drawPointer: ((CursorFrame?) -> Void)?
+    var resize: (() -> Void)?
+
+    @Published private(set) var settingsOpen = false
+    private var lastSurface:Surface?
+    var surface:Surface { nextStep.surface(settings:settingsOpen) }
+    private var setupOpen:Bool { surface != .hud }
+    @Published var showMonitor = (UserDefaults.standard.object(forKey:"handMonitor") as? Bool) ?? true {
+        didSet {
+            if !showMonitor { hands = [] }
+            UserDefaults.standard.set(showMonitor,forKey:"handMonitor")
+            resize?()
+        }
+    }
+    @Published var setupHeight:CGFloat = 700
+    @Published private(set) var board = PracticeBoard()
+    @Published var gain = (UserDefaults.standard.object(forKey:"mouseGain") as? Double) ?? 1.0 {
+        didSet { resetInput(); UserDefaults.standard.set(gain,forKey:"mouseGain") }
+    }
+    @Published var hold = (UserDefaults.standard.object(forKey:"mouseHold") as? Double) ?? 0.30 {
+        didSet { resetInput(); UserDefaults.standard.set(hold,forKey:"mouseHold") }
+    }
+    @Published var precision = UserDefaults.standard.bool(forKey:"marblePrecision") {
+        didSet { resetInput(); UserDefaults.standard.set(precision,forKey:"marblePrecision") }
+    }
+    @Published private(set) var tracking: Tracking = {
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey:"fistHand"), let value = try? JSONDecoder().decode(Tracking.self,from:data) { return value }
+        if let data = defaults.data(forKey:"handSelection"), let old = try? JSONDecoder().decode(Tracking.self,from:data),
+           old.side != nil || old.mode == .both { return old }
+        return Tracking(side:.left)
+    }() {
+        didSet {
+            guard tracking != oldValue else { return }
+            resetInput(); calibrator = nil
+            UserDefaults.standard.set(try? JSONEncoder().encode(tracking),forKey:"fistHand")
+        }
+    }
+    @Published var options: Options = {
+        guard let data = UserDefaults.standard.data(forKey:"gestureOptions"),
+              var value = try? JSONDecoder().decode(Options.self,from:data) else { return Options() }
+        value.pointer = false
+        return value
+    }() {
+        didSet {
+            resetInput()
+            UserDefaults.standard.set(try? JSONEncoder().encode(options),forKey:"gestureOptions")
+        }
+    }
+    @Published private(set) var profiles:Profiles = {
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey:"reachProfiles16") ?? defaults.data(forKey:"reachProfiles15") ?? defaults.data(forKey:"reachProfiles14"),
+              let saved = try? JSONDecoder().decode(Profiles.self,from:data),
+              [saved.left,saved.right,saved.fallback].compactMap({ $0 }).allSatisfy(\.valid) else { return Profiles() }
+        return saved
+    }()
+    var profile: Calibration? { profiles.exact(tracking.side) }
+    var calibrating: Bool { calibrator != nil && calibrator?.step != .complete }
+    var calibrationSide:String {
+        let selected = calibrator?.result.side ?? tracking.side
+        return selected.map { $0.rawValue.capitalized + " hand" } ?? "One hand"
+    }
+    private func persistFits() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(profiles),forKey:"reachProfiles16")
+    }
+    private(set) var preview:CGImage?
+    @Published private(set) var calibrator: Calibrator? {
+        didSet {
+            let show = calibrator?.step.cameraVisible == true
+            if show != (oldValue?.step.cameraVisible == true) { camera.setPreview(show) }
+            if !show { preview = nil }
+        }
+    }
+    @Published private(set) var cameraStatus = AVCaptureDevice.authorizationStatus(for:.video)
+    @Published private(set) var accessible = Output.trusted
+    @Published private(set) var skydive = Output.skydiveRunning
+    @Published private(set) var paused = false
+    @Published private(set) var locked = false
+    @Published private(set) var problem: String?
+    @Published private(set) var hands: [Hand] = []
+    @Published private(set) var aspect = 16.0/9.0
+    @Published private(set) var label = "Starting"
+    @Published private(set) var progress = 0.0
+    @Published private(set) var phase:CursorPhase = .idle
+    @Published private(set) var ready = false
+    var needsSetup: Bool { cameraStatus != .authorized || !accessible }
+    var nextStep: DesktopSetup {
+        .next(camera:cameraStatus,asking:askingCamera,accessibility:accessible,ready:ready,
+              paused:paused,locked:locked,problem:problem,calibrating:calibrating,calibrated:profile != nil)
+    }
+    var live: Bool { nextStep.allowsInput(settings:settingsOpen,sleeping:sleeping) }
+    var status: String {
+        if calibrating { return "Calibrating" }
+        if settingsOpen { return "Settings" }
+        if live { return "Live" }
+        return nextStep.detail
+    }
+
+    func toggleSettings() {
+        guard !calibrating else { return }
+        resetInput()
+        settingsOpen.toggle()
+        refresh()
+    }
+    func selectHand(_ selection:Tracking) {
+        guard !calibrating, settingsOpen || nextStep == .calibrate else { return }
+        tracking = selection
+        refresh()
+    }
+    func performStep(_ displayed:DesktopSetup) {
+        refresh()
+        guard surface == .prompt, !sleeping, nextStep.accepts(displayed) else { return }
+        switch displayed {
+        case .requestCamera, .cameraSettings: authorizeCamera()
+        case .accessibility: authorizeInput()
+        case .retry: retry()
+        case .resume: togglePause()
+        case .calibrate: calibrate()
+        case .restricted, .waitingForCamera, .warmingUp, .calibrating, .active, .unlock: break
+        }
+    }
+    func calibrate() {
+        guard setupOpen, ready, cameraStatus == .authorized, !paused else { return }
+        resetInput()
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        let display = Point(max(1,bounds.width),max(1,bounds.height))
+        calibrator = Calibrator(side:tracking.mode == .one ? tracking.side : nil,display:display,precision:precision)
+        refreshIcon(); resize?()
+    }
+    func learnAim() {
+        guard setupOpen, ready, cameraStatus == .authorized, !paused, let fit = profile else { return }
+        resetInput()
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        calibrator = Calibrator(refining:fit,display:Point(bounds.width,bounds.height))
+        refreshIcon(); resize?()
+    }
+    func keepReach() {
+        guard var session = calibrator else { return }
+        session.skipMeasurement(); finishFit(session)
+    }
+    func cancelCalibration() { calibrator = nil; resetInput(); refreshIcon(); resize?() }
+    func finishFit(_ session:Calibrator) {
+        guard session.step == .complete, session.quick || session.check == 9, session.result.valid else { return }
+        profiles.save(session.result)
+        persistFits()
+        if !session.quick { gain = 1 }
+        if session.result.steadiness != nil && stability == .off { stability = .balanced }
+        resetInput()
+        calibrator = nil
+        settingsOpen = false
+        refresh()
+    }
+    func editBox() { calibrator?.edit() }
+    func adjustBox(_ box:ReachBox, dragging:Bool = false) {
+        calibrator?.adjust(box,dragging:dragging)
+    }
+    func recenterBox() { calibrator?.recenter() }
+    func startTrace() { calibrator?.beginTrace() }
+    func retryEdge() { calibrator?.retryEdge() }
+    func railValue(_ rail:Rail) -> Double {
+        if let cue, cue.rail == rail, cue.grabbed { return rail.value(cue.fraction) }
+        return rail == .pointer ? gain : options.speed
+    }
+    func setRail(_ rail:Rail, _ value:Double) {
+        if rail == .pointer { gain = value }
+        else { options.speed = value }
+    }
+
+    func start() {
+        camera.onFrame = { [weak self] in self?.accept($0) }
+        camera.onError = { [weak self] id, message in
+            guard let self, self.generation == id else { return }
+            self.fail(message)
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self,selector:#selector(resetTargets),name:NSWorkspace.didActivateApplicationNotification,object:nil)
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(self, selector:#selector(sleep), name:name, object:nil)
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector:#selector(wake), name:name, object:nil)
+        }
+        NotificationCenter.default.addObserver(self, selector:#selector(screenChanged),
+            name:NSApplication.didChangeScreenParametersNotification,object:nil)
+        let monitor = Timer(timeInterval:0.08,repeats:true) { [weak self] _ in
+            guard let self, self.driver.isDown || self.input.busy || self.hud.held || self.windowHint != nil else { return }
+            if CACurrentMediaTime()-self.lastFrame > 0.22 { self.resetInput() }
+        }
+        watchdog = monitor
+        RunLoop.main.add(monitor,forMode:.common)
+        timer = Timer.scheduledTimer(withTimeInterval:0.85, repeats:true) { [weak self] _ in self?.refresh() }
+        refresh()
+    }
+    @objc private func resetTargets() { targets.clear(); minimizer.cancel() }
+    @objc private func screenChanged() {
+        resetInput()
+        if calibrating, let display = calibrator?.display {
+            let new = CGDisplayBounds(CGMainDisplayID())
+            if display != Point(new.width,new.height) {
+                if calibrator?.quick == true { learnAim() } else { calibrate() }
+            }
+        }
+        resize?()
+    }
+    @objc private func sleep() { sleeping = true; stop() }
+    @objc private func wake() { sleeping = false; refresh() }
+    func shutdown() {
+        timer?.invalidate(); watchdog?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        stop()
+    }
+    private func stop() {
+        generation += 1; running = false; ready = false
+        calibrator = nil; hands = []; progress = 0; label = "Camera off"
+        camera.stop(); resetInput(); resize?()
+    }
+    private func fail(_ message:String) {
+        stop()
+        problem = message
+        settingsOpen = false
+        refreshIcon()
+    }
+    func retry() { stop(); problem = nil; refresh() }
+    func togglePause() {
+        paused.toggle()
+        if paused { settingsOpen = false; stop() } else { problem = nil }
+        refresh()
+    }
+    func toggleLock() {
+        resetInput()
+        locked.toggle()
+        input.lock(setupOpen ? false : locked)
+        refreshIcon()
+    }
+    private func authorizeCamera() {
+        if askingCamera { return }
+        if AVCaptureDevice.authorizationStatus(for:.video) == .notDetermined {
+            askingCamera = true
+            AVCaptureDevice.requestAccess(for:.video) { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.askingCamera = false; self.refresh()
+                }
+            }
+        } else { Output.settings("Camera") }
+    }
+    private func authorizeInput() {
+        if askedAX {
+            // Use the running bundle, even if other builds have the same name.
+            Output.settings("Accessibility")
+            revealApp()
+            return
+        }
+        askedAX = true
+        Output.settings("Accessibility")
+    }
+    func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
+    func refresh() {
+        let auth = AVCaptureDevice.authorizationStatus(for:.video)
+        let trust = Output.trusted
+        let voiceReady = Output.skydiveRunning
+        if voiceReady != skydive { skydive = voiceReady }
+        if cameraStatus != auth { cameraStatus = auth; problem = nil }
+        if accessible != trust {
+            resetInput(); accessible = trust
+            suspendedUntil = CACurrentMediaTime()+0.4
+        }
+        if trust && askedAX { askedAX = false }
+        let originalRunning = ["local.rexmachina.HandScroll","local.rexmachina.HandScrollMouse"].contains {
+            !NSRunningApplication.runningApplications(withBundleIdentifier:$0).isEmpty
+        }
+        if originalRunning && !paused {
+            if problem != "Quit the earlier HandScroll app to continue." {
+                fail("Quit the earlier HandScroll app to continue.")
+            }
+            return
+        } else if !originalRunning && problem == "Quit the earlier HandScroll app to continue." { problem = nil }
+        if sleeping || paused || auth != .authorized {
+            if running { stop() }
+        } else if !running && problem == nil {
+            generation += 1; running = true
+            label = "Starting camera"; lastFrame = CACurrentMediaTime()
+            camera.start(generation)
+        } else if running && CACurrentMediaTime() - lastFrame > (ready ? 4.5 : 12.0) {
+            fail("No camera frames. Check the camera and retry.")
+        }
+        refreshIcon()
+    }
+    private func refreshIcon() {
+        // Flush any pinch, drag or practice gesture at every mode boundary.
+        // A held gesture must never carry from the guide into a real app.
+        let mode = surface
+        if mode != lastSurface {
+            lastSurface = mode
+            resetInput()
+            input.lock(mode == .hud && locked)
+            if mode == .hud { suspendedUntil = CACurrentMediaTime() + 0.45 }
+            resize?()
+        }
+        let name = paused ? "pause.circle" : (locked ? "lock.fill" : (needsSetup || problem != nil ? "hand.raised.slash" : "circle.circle.fill"))
+        let key = name + status
+        if key != icon { icon = key; updateIcon?(name,status) }
+    }
+
+    private func resetInput() {
+        driver.reset(); input.cancel(); drawPointer?(nil)
+        minimizer.cancel(); windowHint = nil; hintUntil = -100
+        targets.clear(); practiceMotion = TargetMotion(); hud.cancel(); cue = nil
+        board.pointer = nil; board.offset = nil; board.phase = .idle; board.onTarget = false
+        progress = 0; until = -100; phase = .idle
+        hands = []
+        if ready { label = "Ready" }
+    }
+    private func accept(_ frame:HandFrame) {
+        guard running && generation == frame.generation && !paused && !sleeping else { return }
+        let now = CACurrentMediaTime()
+        lastFrame = now
+        if now-frame.time > 0.2 { resetInput(); return }
+        if !ready { ready = true; refreshIcon() }
+        if var session = calibrator {
+            guard session.step != .complete else { return }
+            session.sample(frame.hands,aspect:frame.aspect,at:frame.time)
+            preview = session.step.cameraVisible ? frame.preview : nil
+            hands = frame.hands
+            if aspect != frame.aspect { aspect = frame.aspect }
+            if session.step == .complete {
+                if session.result.valid { finishFit(session) }
+                else { session.edit(); calibrator = session }
+            } else { calibrator = session }
+            return
+        }
+        // No practice board runs behind the permission or calibration prompt.
+        guard now >= suspendedUntil, settingsOpen || (surface == .hud && accessible) else { return }
+        if !setupOpen && (!Output.trusted || driver.userTookOver()) {
+            if driver.isDown { driver.release(at:CGEvent(source:nil)?.location) }
+            resetInput(); suspendedUntil = now + 0.65; label = "Mouse parked"; return
+        }
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        if showMonitor && !setupOpen && now - lastUI >= 1.0/24.0 {
+            if !frame.hands.isEmpty || !hands.isEmpty { hands = frame.hands }
+            if aspect != frame.aspect { aspect = frame.aspect }
+        }
+        // Slider capture takes place ahead of the desktop gesture filter and
+        // accepts either hand, even when the pointer is restricted to one side.
+        if live && (input.canUseHUD || hud.held) && !driver.isDown, let rails = railGeometry {
+            let change = hud.step(frame.hands.filter { !$0.middleRaised },time:frame.time,aspect:frame.aspect,rails:rails,
+                                  profiles:profiles,primary:input.controllingHand,cursor:input.aimed,
+                                  gain:gain,scroll:options.speed,precision:precision)
+            if change.cue != cue { cue = change.cue }
+            if change.exclusive {
+                input.cancel(); targets.clear(); driver.park(); drawPointer?(nil)
+                minimizer.cancel(); windowHint = nil
+                if let (rail,value) = change.committed {
+                    setRail(rail,value)
+                    suspendedUntil = now+0.22
+                }
+                return
+            }
+        } else if cue != nil { hud.cancel(); cue = nil }
+        var current:Point?
+        if setupOpen { current = board.pointer ?? Point(0.5,0.5) }
+        else if frame.hands.contains(where: { $0.middleGap < 0.49 }), let p = CGEvent(source:nil)?.location, bounds.contains(p) {
+            current = Point((p.x-bounds.minX)/max(1,bounds.width-1),(p.y-bounds.minY)/max(1,bounds.height-1))
+        }
+        let candidate = frame.hands.filter { $0.pointing || $0.fist || $0.middleGap < 0.5 }.max { $0.scale < $1.scale }
+        let side = tracking.side ?? input.controllingHand?.side ?? candidate?.side
+        let fit = profiles.forHand(side)
+        let magnet:((Point)->AssistedAim)?
+        if assist && live && cue == nil {
+            magnet = { [targets] p in targets.move(p,bounds:bounds,now:now) }
+        } else if assist && setupOpen {
+            let pad = CGRect(x:0,y:0,width:381,height:149)
+            let center = MouseDriver.location(board.center,bounds:pad)
+            let disc = CGRect(x:center.x-17,y:center.y-17,width:34,height:34)
+            magnet = { [weak self] p in
+                self?.practiceMotion.step(p,rect:disc,bounds:pad,at:now) ?? AssistedAim(point:p)
+            }
+        } else { magnet = nil }
+        let state = input.step(frame.hands,time:frame.time,aspect:frame.aspect,tracking:tracking,options:options,
+                               profile:fit,gain:gain,hold:hold,precision:precision,current:current,stability:stability,assist:magnet)
+        var caption = state.caption
+        if let outcome = minimizer.update(state,pending:input.minimizing,live:live && !driver.isDown) {
+            caption = outcome
+            if live { windowHint = .result(outcome); hintUntil = now + 0.95 }
+        } else if live && input.minimizing {
+            if state.beganMinimize || now-lastUI > 1/24.0 { windowHint = .hold(state.progress) }
+            hintUntil = -100
+        } else if windowHint != nil && now >= hintUntil { windowHint = nil }
+        if setupOpen {
+            // No mouse, keyboard or scroll output while adjusting settings.
+            board.accept(state.cursor)
+            if case .lock = state.gesture?.action { input.lock(false); caption = "Lock detected" }
+            if case .voice = state.gesture?.action { caption = "V sign detected" }
+        } else {
+            if case .lock(let value) = state.gesture?.action {
+                locked = value; driver.reset(); drawPointer?(nil); refreshIcon()
+            }
+            if live {
+                for event in state.cursor.events {
+                    if !driver.apply(event,bounds:bounds,time:now) { resetInput(); return }
+                }
+                if !input.busy && !driver.isDown { driver.park() }
+                if state.cursor.phase == .scrolling, let point = state.cursor.position {
+                    driver.watchScrollTarget(MouseDriver.location(point,bounds:bounds))
+                }
+                if let action = state.gesture?.action {
+                    switch action {
+                    case .voice:
+                        if Output.skydiveRunning { Output.send(.voice); caption = "Skydive" }
+                        else { caption = "Open Skydive" }
+                    case .scroll(let amount):
+                        if let point = state.cursor.position {
+                            Output.send(.scroll(amount),anchor:MouseDriver.location(point,bounds:bounds))
+                        }
+                    case .zoom, .space: Output.send(action)
+                    default: break
+                    }
+                }
+                if state.cursor.position == nil, state.gesture?.action == nil, !driver.isDown, let rails = railGeometry,
+                   let preview = HUDInput.approach(frame.hands,selected:tracking.side,aspect:frame.aspect,rails:rails,
+                                                   profiles:profiles,gain:gain,precision:precision) {
+                    drawPointer?(CursorFrame(phase:.aiming,position:preview,aperture:0.02))
+                } else { drawPointer?(state.cursor) }
+            } else { driver.reset(); drawPointer?(nil) }
+        }
+        if state.cursor.phase == .clicked || state.cursor.phase == .dropped || state.gesture?.action != nil {
+            let extended = state.gesture != nil && state.gesture?.title != "Scrolling"
+            recent = caption; until = now + (extended ? 0.9 : 0.32)
+        }
+        if now-lastUI > 1/24.0 {
+            lastUI = now
+            if setupOpen, let required = tracking.side, !frame.hands.isEmpty,
+               !frame.hands.contains(where: { $0.side == required }) {
+                caption = "Show your " + required.rawValue + " hand or choose Either"
+            }
+            let message = now < until ? recent : caption
+            if label != message { label = message }
+            if phase != state.cursor.phase { phase = state.cursor.phase }
+            if progress != state.progress { progress = state.progress }
+            if setupOpen {
+                hands = state.hand.map { [$0] } ?? frame.hands
+                aspect = frame.aspect
+            }
+        }
+    }
+}
