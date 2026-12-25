@@ -24,6 +24,7 @@ struct PracticeBoard {
             switch event {
             case .move: break
             case .rightClick: message = "Right-click detected"
+            case .secondClick: message = "Double-click detected"
             case .click:
                 if near(center,p) { clicks += 1; message = "Click! Now hold the pinch and move." }
                 else { message = "Aim at the mint disc and pinch." }
@@ -125,12 +126,16 @@ final class MouseDriver {
             guard let down = event(.rightMouseDown,p), let up = event(.rightMouseUp,p) else { return false }
             lastClick = nil
             send(down); send(up)
-        case .click:
+        case .click, .secondClick:
             guard !isDown else { return false }
             var count: Int64 = 1
             // A process without a WindowServer connection reports zero.
             let setting = NSEvent.doubleClickInterval
-            let interval = setting > 0 ? setting : 0.5
+            // A repeat pinch is timed from contact. Allow for releasing that
+            // pinch before sending the second pair, never a third click.
+            let interval:Double
+            if case .secondClick = action { interval = max(0.75,setting) }
+            else { interval = setting > 0 ? setting : 0.5 }
             if let (first,then) = lastClick, t >= then, t-then < interval,
                hypot(p.x-first.x,p.y-first.y) < 13 { count = 2; p = first }
             number += 1

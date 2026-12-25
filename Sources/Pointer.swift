@@ -3,6 +3,7 @@ import Foundation
 enum MouseAction: Equatable {
     case move(Point)
     case click(Point)
+    case secondClick(Point)  // The first pinch has already emitted a single click.
     case rightClick(Point)
     case down(Point)
     case drag(Point)
@@ -10,7 +11,7 @@ enum MouseAction: Equatable {
 
     var position: Point {
         switch self {
-        case .move(let p),.click(let p),.rightClick(let p),.down(let p),.drag(let p),.up(let p): return p
+        case .move(let p),.click(let p),.secondClick(let p),.rightClick(let p),.down(let p),.drag(let p),.up(let p): return p
         }
     }
 }
@@ -54,6 +55,7 @@ struct Pointer {
         let hand: Point
         var samples = 1
         var down = false
+        var repeated = false
         var openedAt: Double?
     }
     private var contact: Grip?
@@ -63,10 +65,13 @@ struct Pointer {
     private var lastFrame = -100.0
     private var lastSeen = -100.0
     private var cooldown = -100.0
+    private var recentTap: (point:Point, hand:Hand, time:Double)?
     private var pointFrames = 0
     private(set) var position: Point?
-    // A closing finger can bend the wrist. Look back only after contact,
-    // so an ordinary change in finger spacing can never suspend steering.
+    // A blue target can be held from the beginning of the squeeze. Unassisted
+    // motion continues to use history at contact so it never stalls mid-aim.
+    private var blueAim: (point:Point,palm:Point,gap:Double,at:Double)?
+    private var pinchLock: (point:Point,palm:Point,until:Double,minimumGap:Double)?
     private struct AimSample {
         let time: Double
         let point: Point
@@ -118,6 +123,7 @@ struct Pointer {
     private(set) var active: Hand?
     var isDown: Bool { contact?.down == true }
     var hasControl: Bool { position != nil || started != nil }
+    var awaitingRepeat: Bool { recentTap != nil }
 
     mutating func cancel() -> CursorFrame {
         var out = CursorFrame(phase:.idle,position:nil)
@@ -162,13 +168,41 @@ struct Pointer {
         if hasControl && (dt <= 0 || dt > 0.225) { return cancel() }
         lastFrame = t
         if let mark = parked, t-mark.time > 2.5 { parked = nil }
-        guard t >= cooldown, t.isFinite, aspect.isFinite, aspect > 0.1 else {
+        // A confirmed release already separated two taps. Keep the first
+        // anchor available for a quick repeat without the initial aim delay.
+        guard t.isFinite, aspect.isFinite, aspect > 0.1 else { return cancel() }
+        if let tap = recentTap {
+            let close = hands.filter { h in
+                (side == nil || side == h.side) && h.side == tap.hand.side &&
+                h.palm.distance(tap.hand.palm) < min(0.022,0.14*tap.hand.scale)
+            }
+            if t-tap.time > 0.38 || dt <= 0 || dt > 0.15 || close.count != 1 ||
+                close[0].open || close[0].victory || close[0].surfer || close[0].middlePinch(profile) ||
+                close[0].grip == nil || !close[0].gap.isFinite || !close[0].pinchReachable {
+                recentTap = nil
+            } else if close[0].gap < profile.press {
+                let h = close[0]
+                recentTap = nil
+                if h.middleGap > h.gap + 0.06 && !h.threeRaised {
+                    active = h; owner = h.side; lastSeen = t; position = tap.point
+                    cooldown = t
+                    contact = Grip(time:t,origin:tap.point,hand:h.palm,repeated:true)
+                    return CursorFrame(phase:.pinching,position:tap.point)
+                }
+            } else if !close[0].canAim(profile) {
+                // Real pinches pass through a partly closed pose. Do not
+                // require another L between the opening and the second tap.
+                return CursorFrame(phase:.aiming,position:tap.point)
+            }
+        }
+        guard t >= cooldown else {
             return CursorFrame(phase:.idle,position:nil)
         }
         guard let h = matching(hands,side,profile,aspect), h.gap.isFinite, h.grip != nil else {
             // Only a confirmed finger opening can create a click. A lost hand
             // releases an existing drag, but never commits a pending tap.
             if contact != nil && !isDown { return cancel() }
+            pinchLock = nil; blueAim = nil
             if parked != nil { return CursorFrame(phase:.idle,position:nil) }
             if t - lastSeen > 0.135 { return cancel() }
             return CursorFrame(phase:isDown ? .dragging : .idle,position:position)
@@ -207,7 +241,12 @@ struct Pointer {
                 if g.down {
                     result.phase = .dropped; result.position = displayed
                 } else if tap {
-                    result = CursorFrame(phase:.clicked,position:g.origin,events:[.click(g.origin)])
+                    let press:MouseAction = g.repeated ? .secondClick(g.origin) : .click(g.origin)
+                    result = CursorFrame(phase:.clicked,position:g.origin,events:[press])
+                    if !g.repeated {
+                        lastFrame = t
+                        recentTap = (g.origin,h,t)
+                    }
                 }
                 cooldown = t + 0.075
                 return result
@@ -238,9 +277,22 @@ struct Pointer {
             return CursorFrame(phase:.dragging,position:position,events:events,progress:1)
         }
 
-        if h.gap < profile.press, h.pinchReachable, h.middleGap > h.gap + 0.06,
+        if let lock = pinchLock {
+            if t > lock.until || !h.pinchReachable || h.palm.distance(lock.palm) > 0.055 ||
+               h.gap > lock.minimumGap+0.105 || h.open || h.victory || h.surfer {
+                pinchLock = nil; blueAim = nil; history.removeAll()
+            } else {
+                pinchLock?.minimumGap = min(lock.minimumGap,h.gap)
+            }
+        } else if let blue = blueAim, t-blue.at <= 0.115, h.pinchReachable, !h.open,
+                  !h.victory, !h.surfer, !h.middlePinch(profile), !h.raisedPinch(profile),
+                  h.palm.distance(blue.palm) < 0.045, h.gap < blue.gap - 0.055 {
+            pinchLock = (blue.point,blue.palm,t+0.24,h.gap)
+        }
+        if h.gap < profile.press, h.pinchReachable, !h.raisedPinch(profile), h.middleGap > h.gap + 0.06,
            let p = position, relaxedAt == nil, t-lastPoint <= 0.26 {
-            let destination = clickOrigin(at:t, fallback:p, profile:profile)
+            let destination = pinchLock?.point ?? clickOrigin(at:t, fallback:p, profile:profile)
+            pinchLock = nil; blueAim = nil
             contact = Grip(time:t,origin:destination,hand:h.palm)
             position = destination
             return CursorFrame(phase:.pinching,position:destination)
@@ -264,7 +316,7 @@ struct Pointer {
             // The assisted point is the actual click location. Never feed it
             // into the measured-motion filter or accumulate a magnetic offset.
             let help = assist?(base)
-            let p = help?.point ?? base
+            let p = pinchLock?.point ?? help?.point ?? base
             history.removeAll { t-$0.time > 0.19 }
             history.append(AimSample(time:t,point:p,gap:h.gap))
             guard let since = started, t-since >= 0.15, pointFrames >= 3 else {
@@ -272,10 +324,16 @@ struct Pointer {
             }
             let actions: [MouseAction] = p == position ? [] : [.move(p)]
             position = p
-            return CursorFrame(phase:.aiming,position:p,events:actions,aperture:aperture,onTarget:help?.inside == true)
+            if pinchLock == nil {
+                // Accumulate a slow squeeze over adjacent frames on one target.
+                let opening = history.filter { t-$0.time < 0.105 && $0.point.distance(p) < 0.004 }
+                    .map(\.gap).max() ?? h.gap
+                blueAim = help?.inside == true ? (p,h.palm,opening,t) : nil
+            }
+            return CursorFrame(phase:.aiming,position:p,events:actions,aperture:aperture,onTarget:pinchLock != nil || help?.inside == true)
         }
         // A V or open palm parks the pointer without pressing a button.
-        if h.open || h.victory || position == nil { return cancel() }
+        if h.open || h.victory || h.surfer || position == nil { return cancel() }
         // An intentionally folded index (thumb away) is a clutch. A missing
         // hand or a V sign cannot transfer that position to the other hand.
         if !h.pointing && !h.fist && (h.gap > profile.release || !h.pinchReachable) {

@@ -210,7 +210,7 @@ struct ReachGuide:View {
                 Image(systemName:"scope").font(.system(size:44,weight:.light)).foregroundStyle(mint)
             }.frame(width:144,height:144).padding(.vertical,6)
             Text(session.hint).font(.system(size:15,weight:.medium)).foregroundStyle(mint)
-            Text("Hold anywhere comfortable. The ring stays still while HandScroll measures movement.")
+            Text("Hold anywhere comfortable. The ring stays still while HandRiot measures movement.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth:410)
             Spacer()
             HStack(spacing:16) {
@@ -245,7 +245,7 @@ struct ReachGuide:View {
         return VStack(spacing:compact ? 9 : 14) {
             HStack(spacing:9) {
                 Image(systemName:"scope").foregroundStyle(mint)
-                Text("HandScroll").fontWeight(.semibold)
+                Text("HandRiot").fontWeight(.semibold)
                 Text(" / ").foregroundStyle(.tertiary)
                 Text(model.calibrationSide).foregroundStyle(.secondary)
                 Image(systemName:"video.fill").font(.caption).foregroundStyle(mint).padding(.leading,9)

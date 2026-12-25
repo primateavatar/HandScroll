@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem!
     private var panel: NSPanel!
     private lazy var cursor = CursorHalo()
+    private lazy var shots = ShotOverlay()
+    private var hidingHUD = false
     private var presentation:Surface?
     private var deferredLayout = false
 
@@ -15,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bar.addItem(root)
         let menu = NSMenu()
         menu.addItem(withTitle:"Settings…",action:#selector(toggle),keyEquivalent:",").target = self
-        menu.addItem(withTitle:"Quit HandScroll",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        menu.addItem(withTitle:"Quit HandRiot",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         root.submenu = menu
         NSApp.mainMenu = bar
         item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
@@ -26,11 +28,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let frame { self?.cursor.update(frame) }
             else { self?.cursor.hide() }
         }
+        model.showShot = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .frame, .saving:
+                if !self.hidingHUD { self.hidingHUD = true; self.panel.orderOut(nil) }
+            case .hidden, .message, .saved:
+                if self.hidingHUD { self.hidingHUD = false; self.panel.orderFrontRegardless() }
+            }
+            self.shots.update(state)
+        }
         model.resize = { [weak self] in self?.scheduleLayout() }
+        model.showOnCurrentSpace = { [weak self] in
+            guard let self else { return }
+            self.scheduleLayout()
+            self.panel.orderFrontRegardless()
+        }
         icon("circle.circle.fill","Starting")
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:418,height:540),
                         styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        panel.title = "HandScroll"
+        panel.title = "HandRiot"
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
@@ -38,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.transient]
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary,.ignoresCycle]
         model.start()
         layout()
         panel.orderFrontRegardless()
@@ -53,10 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func pause() { model.togglePause() }
     private func icon(_ symbol:String, _ state:String) {
-        let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"HandScroll")
+        let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"HandRiot")
         img?.isTemplate = true
         item.button?.image = img
-        item.button?.toolTip = "HandScroll • " + state
+        item.button?.toolTip = "HandRiot • " + state
     }
     @objc private func toggle() {
         if model.calibrating { model.cancelCalibration() }

@@ -87,25 +87,32 @@ private struct Tool: View {
 private struct Guide: View {
     var dual:Bool
     var voice:Bool
+    var shots:Bool
     var minimize:Bool
+    var middleTap:Bool
     var body: some View {
         VStack(spacing:8) {
             row("circle.dotted","Aim","Make an L and steer with your fist")
             row("hand.raised","Park","Curl your index with thumb out, then re-aim")
             row("hand.tap","Click","Squeeze and release")
-            row("cursorarrow.click.2","Right-click","Aim, then tap thumb to middle finger")
+            row("cursorarrow.click.2","Double-click","Pinch and release twice quickly")
             row("hand.draw","Drag","Wait for the full ring, move, then release")
-            row("arrow.up.and.down","Scroll","Thumb to middle finger, then move vertically")
+            row("cursorarrow.click","Right-click","Pinch thumb to index with the other 3 up")
+            row("doc.on.doc","Copy","End a drag that way, then choose Copy")
+            if middleTap { row("hand.tap","Menu","Or aim and tap thumb to middle finger") }
+            row("arrow.up.and.down","Scroll","Move a peace sign up or down. Flick to glide.")
+            row("stop.circle","Stop glide","Return to the L or show an open palm")
             row("rectangle.on.rectangle","Desktops","Swipe an open palm sideways")
             if minimize { row("minus.circle","Minimise","Raise just your middle finger for 0.5s") }
-            if dual { row("plus.magnifyingglass","Zoom","Pinch both hands and spread or close") }
-            if voice { row("waveform","Skydive","Hold a V for 0.7 seconds") }
+            if dual { row("plus.magnifyingglass","Zoom","Start apart, pinch and spread or close") }
+            if shots { row("viewfinder","Screenshot","Touch pinches, pull apart, release both") }
+            if voice { row("waveform","Skydive","Surfer sign for 0.5s to start or stop voice") }
         }
     }
     private func row(_ icon:String, _ name:String, _ action:String) -> some View {
         HStack(spacing:7) {
             Image(systemName:icon).foregroundStyle(mint).frame(width:18)
-            Text(name).fontWeight(.medium).frame(width:73,alignment:.leading)
+            Text(name).fontWeight(.medium).frame(width:76,alignment:.leading)
             Text(action).foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.86)
             Spacer(minLength:0)
         }.font(.system(size:12))
@@ -144,13 +151,13 @@ struct LaunchCard:View {
         return VStack(alignment:.leading,spacing:12) {
             HStack(spacing:9) {
                 Marble(diameter:23,target:false).frame(width:26,height:26)
-                Text("HandScroll").font(.system(size:17,weight:.semibold))
+                Text("HandRiot").font(.system(size:17,weight:.semibold))
                 Spacer()
                 if waiting { ProgressView().controlSize(.small).accessibilityLabel(step.detail) }
                 else { Tool(symbol:"gearshape",name:"Settings",size:27) { model.toggleSettings() } }
             }
             if step != .warmingUp {
-                Text(locating ? "Already on? Add this copy of HandScroll to Accessibility." : step.detail)
+                Text(locating ? "Already on? Add this copy of HandRiot to Accessibility." : step.detail)
                     .font(.system(size:13)).foregroundStyle(.white.opacity(0.86))
                     .lineSpacing(1.5).fixedSize(horizontal:false,vertical:true)
             }
@@ -185,7 +192,7 @@ struct Panel: View {
         VStack(alignment:.leading,spacing:15) {
             HStack(spacing:9) {
                 Marble(diameter:23,target:false).frame(width:26,height:26)
-                Text("HandScroll").font(.system(size:17,weight:.semibold))
+                Text("HandRiot").font(.system(size:17,weight:.semibold))
                 Spacer()
                 Button { model.toggleSettings() } label: {
                     Text("Done").fontWeight(.semibold).foregroundStyle(dusk)
@@ -206,7 +213,8 @@ struct Panel: View {
                             PracticePad(board:model.board)
                             Text(model.paused ? "Camera paused" : previewLabel)
                                 .fontWeight(.semibold).foregroundStyle(mint)
-                            Guide(dual:model.tracking.mode == .both,voice:model.options.voice,minimize:model.options.minimizeEnabled)
+                            Guide(dual:model.tracking.mode == .both,voice:model.options.voice,shots:model.options.screenshotsEnabled,
+                                  minimize:model.options.minimizeEnabled,middleTap:model.options.rightClickEnabled)
                         }
                     }
                 }
@@ -223,7 +231,7 @@ struct Panel: View {
                     Button("Pause") { model.togglePause() }
                 }
                 Spacer()
-                Button("Quit HandScroll") { NSApp.terminate(nil) }
+                Button("Quit HandRiot") { NSApp.terminate(nil) }
             }.buttonStyle(.plain).foregroundStyle(.secondary)
         }
         .padding(19).frame(width:418).fixedSize(horizontal:false,vertical:true).glass(23)
@@ -255,8 +263,8 @@ struct Panel: View {
             }
             HStack(spacing:9) {
                 Toggle("Target assist",isOn:$model.assist).toggleStyle(.switch).controlSize(.small)
+                    .help("Slow near a small button. When the ring turns blue, pinch to hold your aim and click.")
                 Spacer()
-                
             }
         }
     }
@@ -302,14 +310,28 @@ struct Panel: View {
             Toggle("Precision near the centre",isOn:$model.precision)
             Toggle("Middle tap to right-click",isOn:$model.options.rightClickEnabled)
             Toggle("Reverse scrolling",isOn:$model.options.invertScroll)
+                .help("Move a peace sign to scroll. Flick for momentum. Return to an L to stop.")
             Toggle("Open palm swipe to switch desktops",isOn:$model.options.spaces)
             Toggle("Reverse desktop swipe",isOn:$model.options.invertSpaces).disabled(!model.options.spaces)
             Toggle("Pinch zoom",isOn:$model.options.zoom)
             Toggle("Slide middle pinch sideways to zoom",isOn:$model.options.horizontalZoom).disabled(!model.options.zoom)
-            Toggle("Hold V for Skydive   ⌃ Space",isOn:$model.options.voice)
+            HStack {
+                Toggle("Two-hand screenshot",isOn:$model.options.screenshotsEnabled)
+                    .help("Touch your two pinches together. Pull apart, then open both hands to save.")
+                Spacer()
+                if model.options.screenshotsEnabled {
+                    if model.captureAllowed {
+                        Button("Open folder") { model.openShots() }
+                    } else {
+                        Button("Allow screenshots") { model.allowScreenshots() }
+                    }
+                }
+            }
+            Toggle("Surfer sign to start or stop Skydive voice",isOn:$model.options.voice)
+                .help("Hold your thumb and little finger out for half a second. Either side of your hand can face the camera.")
             Toggle("Middle finger to minimise window   ·   0.5s",isOn:$model.options.minimizeEnabled)
                 .help("Raise only your middle finger. Lower it before the countdown ends to cancel.")
-            Text("Choose Both to zoom with two pinches or hold both palms open to lock and unlock.")
+            Text(model.options.screenshotsEnabled ? "Touch both pinches together. Pull sideways for a square or diagonally for a rectangle. Release both to save." : "Choose Both to zoom with two pinches or hold both palms open to lock and unlock.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if model.options.voice {
                 Label(model.skydive ? "Skydive open" : "Skydive closed",systemImage:"waveform")

@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 [[ "$HANDSCROLL_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
 [[ "$(basename "$app")" == 'HandScroll.app' ]]
 version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
-name="HandScroll-$version-macOS.zip"
+name="HandRiot-$version-macOS.zip"
 mkdir -p Release
 [[ ! -e "Release/$name" && ! -e "Release/$name.sha256" ]]
 tmp=$(mktemp -d "$PWD/Release/.export.XXXXXXXX")

@@ -15,6 +15,12 @@ final class Controller: ObservableObject {
     private var hintUntil = -100.0
     private let driver = MouseDriver()
     private var hud = HUDInput()
+    private var selection = ScreenSelection()
+    private var voiceRequest = 0
+    private var shotTask:Task<Void,Never>?
+    private var askedForCapture = false
+    @Published private(set) var captureAllowed = false
+    var showShot: ((ShotDisplay) -> Void)?
     private let targets = TargetAssist()
     private var practiceMotion = TargetMotion()
     var railGeometry: Rails?
@@ -32,6 +38,9 @@ final class Controller: ObservableObject {
     private var generation = 0
     private var lastFrame = 0.0
     private var lastUI = 0.0
+    private var lastPreview = -100.0
+    private var spaceChange = SpaceTransition()
+    var showOnCurrentSpace: (() -> Void)?
     private var sleeping = false
     @Published private(set) var askedAX = false
     @Published private var askingCamera = false
@@ -215,6 +224,7 @@ final class Controller: ObservableObject {
         }
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self,selector:#selector(resetTargets),name:NSWorkspace.didActivateApplicationNotification,object:nil)
+        center.addObserver(self,selector:#selector(spaceChanged),name:NSWorkspace.activeSpaceDidChangeNotification,object:nil)
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                      NSWorkspace.sessionDidResignActiveNotification] {
             center.addObserver(self, selector:#selector(sleep), name:name, object:nil)
@@ -226,15 +236,26 @@ final class Controller: ObservableObject {
         NotificationCenter.default.addObserver(self, selector:#selector(screenChanged),
             name:NSApplication.didChangeScreenParametersNotification,object:nil)
         let monitor = Timer(timeInterval:0.08,repeats:true) { [weak self] _ in
-            guard let self, self.driver.isDown || self.input.busy || self.hud.held || self.windowHint != nil else { return }
-            if CACurrentMediaTime()-self.lastFrame > 0.22 { self.resetInput() }
+            guard let self, self.driver.isDown || self.input.busy || self.hud.held || self.selection.busy || self.windowHint != nil else { return }
+            if CACurrentMediaTime()-self.lastFrame > (self.selection.active ? 0.36 : 0.22) { self.resetInput() }
         }
         watchdog = monitor
         RunLoop.main.add(monitor,forMode:.common)
         timer = Timer.scheduledTimer(withTimeInterval:0.85, repeats:true) { [weak self] _ in self?.refresh() }
         refresh()
     }
-    @objc private func resetTargets() { targets.clear(); minimizer.cancel() }
+    @objc private func resetTargets() {
+        targets.clear(); minimizer.cancel()
+        if input.scrollingPage || selection.busy || shotTask != nil { resetInput(keepPreview:true) }
+    }
+    @objc private func spaceChanged() {
+        guard !sleeping else { return }
+        spaceChange.arrived(at:CACurrentMediaTime())
+        // No drag, click, hover target, or previous cursor comparison may
+        // carry into the next Space. Keep the capture session running.
+        resetInput(keepPreview:true)
+        showOnCurrentSpace?()
+    }
     @objc private func screenChanged() {
         resetInput()
         if calibrating, let display = calibrator?.display {
@@ -304,6 +325,10 @@ final class Controller: ObservableObject {
     func refresh() {
         let auth = AVCaptureDevice.authorizationStatus(for:.video)
         let trust = Output.trusted
+        if settingsOpen && options.screenshotsEnabled {
+            let allowed = CGPreflightScreenCaptureAccess()
+            if allowed != captureAllowed { captureAllowed = allowed }
+        }
         let voiceReady = Output.skydiveRunning
         if voiceReady != skydive { skydive = voiceReady }
         if cameraStatus != auth { cameraStatus = auth; problem = nil }
@@ -348,15 +373,146 @@ final class Controller: ObservableObject {
         if key != icon { icon = key; updateIcon?(name,status) }
     }
 
-    private func resetInput() {
+    private func resetInput(keepPreview:Bool = false) {
+        if selection.active || shotTask != nil {
+            shotTask?.cancel(); shotTask = nil
+            showShot?(.hidden)
+        }
+        selection.cancel()
+        voiceRequest += 1
         driver.reset(); input.cancel(); drawPointer?(nil)
         minimizer.cancel(); windowHint = nil; hintUntil = -100
         targets.clear(); practiceMotion = TargetMotion(); hud.cancel(); cue = nil
         board.pointer = nil; board.offset = nil; board.phase = .idle; board.onTarget = false
         progress = 0; until = -100; phase = .idle
-        hands = []
+        if !keepPreview { hands = [] }
         if ready { label = "Ready" }
     }
+    func allowScreenshots() {
+        if CGPreflightScreenCaptureAccess() { captureAllowed = true; return }
+        if askedForCapture {
+            Output.settings("ScreenCapture")
+        } else {
+            askedForCapture = true
+            captureAllowed = CGRequestScreenCaptureAccess()
+        }
+    }
+    func openShots() {
+        do {
+            try RegionCapture.prepareFolder(RegionCapture.folder)
+            if NSWorkspace.shared.open(RegionCapture.folder) { return }
+        } catch {}
+        showShot?(.message("Couldn’t open Pictures/HandScroll",success:false))
+    }
+    private func saveShot(_ rect:CGRect, size:CGSize) {
+        let display = CGMainDisplayID()
+        showShot?(.saving)
+        guard CGPreflightScreenCaptureAccess() else {
+            showShot?(.hidden)
+            allowScreenshots()
+            showShot?(.message(captureAllowed ? "Ready · Select the area again" :
+                "Allow Screen Recording for HandRiot (HandScroll), then try again",success:false))
+            return
+        }
+        shotTask = Task { @MainActor [weak self] in
+            let outcome:ShotDisplay
+            do {
+                let file = try await RegionCapture.take(rect,display:display,size:size)
+                outcome = .saved(file)
+            } catch RegionCapture.Failure.permission {
+                outcome = .message("Allow Screen Recording for HandRiot (HandScroll)",success:false)
+            } catch RegionCapture.Failure.storage {
+                outcome = .message("Couldn’t save to Pictures/HandScroll",success:false)
+            } catch {
+                outcome = .message("Screenshot failed · Try again",success:false)
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.shotTask = nil
+            self.suspendedUntil = CACurrentMediaTime()+0.24
+            self.showShot?(outcome)
+        }
+    }
+    private func handleShot(_ frame:HandFrame,bounds:CGRect,now:Double) -> Bool {
+        if shotTask != nil { return true }
+        let wasBusy = selection.busy
+        let result = selection.step(frame.hands,at:frame.time,aspect:frame.aspect,size:bounds.size,
+                                    profiles:profiles,available:input.canStartShot && !driver.isDown && !hud.held,
+                                    allowZoom:tracking.mode == .both && options.zoom)
+        if !wasBusy && selection.busy {
+            voiceRequest += 1
+            driver.reset(); input.cancel(); drawPointer?(nil)
+            hud.cancel(); cue = nil; targets.clear(); minimizer.cancel(); windowHint = nil
+            if let point = CGEvent(source:nil)?.location { driver.watchScrollTarget(point) }
+        }
+        switch result {
+        case .idle:
+            if wasBusy { driver.park() }
+            return false
+        case .joining: break
+        case .preview(let preview):
+            showShot?(.frame(preview))
+        case .cancel:
+            driver.park()
+            suspendedUntil = now+0.32
+            showShot?(.message("Screenshot cancelled",success:false))
+        case .capture(let rect):
+            driver.park()
+            suspendedUntil = now+0.32
+            saveShot(rect,size:bounds.size)
+        }
+        return true
+    }
+
+    private func toggleVoice(_ app:NSRunningApplication) {
+        guard app.bundleIdentifier == Output.skydiveID, Output.canSend else { return }
+        let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        voiceRequest += 1
+        let token = voiceRequest, pid = app.processIdentifier, hidden = app.isHidden
+        let start = CACurrentMediaTime()
+        DispatchQueue.global(qos:.userInitiated).async { [weak self] in
+            let command = SkydiveVoice.resolve(pid:pid,hidden:hidden)
+            DispatchQueue.main.async {
+                guard let self, self.voiceRequest == token, self.live, self.options.voice,
+                      !self.driver.isDown, !self.selection.active, self.shotTask == nil,
+                      !app.isTerminated, Output.canSend, CACurrentMediaTime()-start < 0.55,
+                      let foreground, foreground == NSWorkspace.shared.frontmostApplication?.processIdentifier
+                else { return }
+                if command.action == .show {
+                    Output.send(.voice)
+                } else if !command.press(for:pid) {
+                    // A stale Stop Voice item must never hide the composer or end a task.
+                    self.showShot?(.message("Skydive voice unavailable",success:false))
+                }
+            }
+        }
+    }
+    private func startSkydive() -> String {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier:Output.skydiveID).first {
+            toggleVoice(app)
+            return "Skydive"
+        }
+        guard let url = Output.skydiveURL else { return "Skydive not found" }
+        let original = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let session = voiceRequest
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        NSWorkspace.shared.openApplication(at:url,configuration:config) { [weak self] app,error in
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.65) {
+                guard let self, self.voiceRequest == session, self.live, self.options.voice,
+                      !self.selection.active, self.shotTask == nil else { return }
+                guard error == nil, app?.bundleIdentifier == Output.skydiveID else {
+                    self.label = "Couldn’t open Skydive"
+                    return
+                }
+                // Never deliver a delayed shortcut to a different foreground app.
+                guard let original, original == NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                      !self.driver.isDown, !self.input.busy, Output.skydiveRunning else { return }
+                Output.send(.voice)
+            }
+        }
+        return "Opening Skydive"
+    }
+
     private func accept(_ frame:HandFrame) {
         guard running && generation == frame.generation && !paused && !sleeping else { return }
         let now = CACurrentMediaTime()
@@ -375,21 +531,29 @@ final class Controller: ObservableObject {
             } else { calibrator = session }
             return
         }
-        // No practice board runs behind the permission or calibration prompt.
-        guard now >= suspendedUntil, settingsOpen || (surface == .hud && accessible) else { return }
-        if !setupOpen && (!Output.trusted || driver.userTookOver()) {
-            if driver.isDown { driver.release(at:CGEvent(source:nil)?.location) }
-            resetInput(); suspendedUntil = now + 0.65; label = "Mouse parked"; return
-        }
-        let bounds = CGDisplayBounds(CGMainDisplayID())
-        if showMonitor && !setupOpen && now - lastUI >= 1.0/24.0 {
+        // A monitor is a view of the camera, not a side effect of desktop input.
+        // Keep it live during the Spaces animation and physical mouse takeover.
+        if showMonitor && surface == .hud && now - lastPreview >= 1.0/24.0 {
+            lastPreview = now
             if !frame.hands.isEmpty || !hands.isEmpty { hands = frame.hands }
             if aspect != frame.aspect { aspect = frame.aspect }
         }
+        guard now >= suspendedUntil, settingsOpen || (surface == .hud && accessible) else { return }
+        if !setupOpen {
+            guard spaceChange.canControl(frameTime:frame.time) else { return }
+            if !Output.trusted || driver.userTookOver() {
+                if driver.isDown { driver.release(at:CGEvent(source:nil)?.location) }
+                resetInput(keepPreview:true); suspendedUntil = now + 0.65; label = "Mouse parked"; return
+            }
+        }
+        let bounds = CGDisplayBounds(CGMainDisplayID())
+        // Touching two closed pinches works even with a single control
+        // hand selected. Own both grips until release or cancellation.
+        if live && options.screenshotsEnabled && handleShot(frame,bounds:bounds,now:now) { return }
         // Slider capture takes place ahead of the desktop gesture filter and
         // accepts either hand, even when the pointer is restricted to one side.
         if live && (input.canUseHUD || hud.held) && !driver.isDown, let rails = railGeometry {
-            let change = hud.step(frame.hands.filter { !$0.middleRaised },time:frame.time,aspect:frame.aspect,rails:rails,
+            let change = hud.step(frame.hands.filter { !$0.middleRaised && !$0.surfer && !$0.victory && !$0.raisedPinch(profiles.forHand($0.side)) },time:frame.time,aspect:frame.aspect,rails:rails,
                                   profiles:profiles,primary:input.controllingHand,cursor:input.aimed,
                                   gain:gain,scroll:options.speed,precision:precision)
             if change.cue != cue { cue = change.cue }
@@ -405,10 +569,10 @@ final class Controller: ObservableObject {
         } else if cue != nil { hud.cancel(); cue = nil }
         var current:Point?
         if setupOpen { current = board.pointer ?? Point(0.5,0.5) }
-        else if frame.hands.contains(where: { $0.middleGap < 0.49 }), let p = CGEvent(source:nil)?.location, bounds.contains(p) {
+        else if frame.hands.contains(where: { $0.victory || $0.middleGap < 0.49 }), let p = CGEvent(source:nil)?.location, bounds.contains(p) {
             current = Point((p.x-bounds.minX)/max(1,bounds.width-1),(p.y-bounds.minY)/max(1,bounds.height-1))
         }
-        let candidate = frame.hands.filter { $0.pointing || $0.fist || $0.middleGap < 0.5 }.max { $0.scale < $1.scale }
+        let candidate = frame.hands.filter { $0.pointing || $0.fist || $0.victory || $0.middleGap < 0.5 }.max { $0.scale < $1.scale }
         let side = tracking.side ?? input.controllingHand?.side ?? candidate?.side
         let fit = profiles.forHand(side)
         let magnet:((Point)->AssistedAim)?
@@ -436,7 +600,7 @@ final class Controller: ObservableObject {
             // No mouse, keyboard or scroll output while adjusting settings.
             board.accept(state.cursor)
             if case .lock = state.gesture?.action { input.lock(false); caption = "Lock detected" }
-            if case .voice = state.gesture?.action { caption = "V sign detected" }
+            if case .voice = state.gesture?.action { caption = "Surfer sign detected" }
         } else {
             if case .lock(let value) = state.gesture?.action {
                 locked = value; driver.reset(); drawPointer?(nil); refreshIcon()
@@ -452,13 +616,16 @@ final class Controller: ObservableObject {
                 if let action = state.gesture?.action {
                     switch action {
                     case .voice:
-                        if Output.skydiveRunning { Output.send(.voice); caption = "Skydive" }
-                        else { caption = "Open Skydive" }
+                        caption = startSkydive()
                     case .scroll(let amount):
                         if let point = state.cursor.position {
                             Output.send(.scroll(amount),anchor:MouseDriver.location(point,bounds:bounds))
                         }
-                    case .zoom, .space: Output.send(action)
+                    case .space:
+                        spaceChange.sent(at:now)
+                        resetInput(keepPreview:true)
+                        Output.send(action)
+                    case .zoom: Output.send(action)
                     default: break
                     }
                 }
@@ -469,7 +636,9 @@ final class Controller: ObservableObject {
                 } else { drawPointer?(state.cursor) }
             } else { driver.reset(); drawPointer?(nil) }
         }
-        if state.cursor.phase == .clicked || state.cursor.phase == .dropped || state.gesture?.action != nil {
+        if state.cursor.phase == .scrolling {
+            until = -100
+        } else if state.cursor.phase == .clicked || state.cursor.phase == .dropped || state.gesture?.action != nil {
             let extended = state.gesture != nil && state.gesture?.title != "Scrolling"
             recent = caption; until = now + (extended ? 0.9 : 0.32)
         }

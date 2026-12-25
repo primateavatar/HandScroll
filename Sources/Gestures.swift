@@ -46,17 +46,26 @@ struct Hand {
     var pinchReachable = true
     var middleGap = Double.infinity
     var middleRaised = false
+    var threeRaised = false
+    var surfer = false
+
+    // Thumb and index form a circle. An open palm alone must remain a swipe.
+    func raisedPinch(_ profile:Calibration, continuing:Bool = false) -> Bool {
+        let limit = continuing ? profile.release : min(profile.release - 0.045, profile.press + 0.045)
+        return threeRaised && pinchReachable && grip != nil && !middleRaised &&
+               !open && !victory && gap < limit && middleGap > gap + 0.10
+    }
 
     func canAim(_ profile:Calibration) -> Bool {
         grip != nil && gap.isFinite && gap > profile.ready && (pointing || fist) && !open && !victory
     }
     func middlePinch(_ profile:Calibration, continuing:Bool = false) -> Bool {
         let threshold = continuing ? 0.49 : min(0.37,max(0.28,profile.press))
-        return !middleRaised && middleGap < threshold && gap > max(middleGap + 0.12,profile.press + 0.055)
+        return !middleRaised && !victory && !surfer && middleGap < threshold && gap > max(middleGap + 0.12,profile.press + 0.055)
     }
 
     func pinched(continuing: Bool = false) -> Bool {
-        !middleRaised && grip != nil && gap < (continuing ? 0.48 : 0.32)
+        !middleRaised && !victory && !surfer && grip != nil && gap < (continuing ? 0.48 : 0.32)
     }
 
     static func read(_ j: [Joint: Point]) -> Self? {
@@ -90,8 +99,33 @@ struct Hand {
             gap = a.distance(b) / scale
             grip = a.toward(b, 0.5)
         }
-        let separated = j[.index].flatMap { p in j[.middle].map { p.distance($0) > scale * 0.40 } } ?? false
-        let upright = (j[.index]?.y ?? 0) > palm.y + scale * 0.45 && (j[.middle]?.y ?? 0) > palm.y + scale * 0.45
+        // A relaxed V need not point straight up. The thumb may be tucked
+        // behind the folded fingers, but a deliberate pinch is not a V.
+        func folded(_ straight:Bool?, _ pip:Joint, _ dip:Joint, _ tip:Joint) -> Bool {
+            if let straight { return !straight }
+            // From the back, a curled fingertip may be hidden by its knuckle.
+            guard j[tip] == nil, let a = j[pip], let b = j[dip] else { return false }
+            return wrist.distance(b) < wrist.distance(a)-scale*0.025
+        }
+        let ringDown = folded(r,.ringPIP,.ringDIP,.ring)
+        let peace = i == true && m == true && ringDown && folded(l,.littlePIP,.littleDIP,.little) &&
+            (r != nil || l != nil) && gap > 0.44 &&
+            (j[.index].flatMap { a in j[.middle].map { a.distance($0) > scale*0.32 } } ?? false)
+        // Shaka. Measure outward extension along the knuckle line rather than
+        // screen X or thumb height. This also works with the back of the hand
+        // facing the camera, on either hand and with the wrist turned sideways.
+        let surfer:Bool = {
+            guard l == true, ringDown, [i,m,r].filter({ $0 == false }).count >= 2,
+                  folded(i,.indexPIP,.indexDIP,.index), folded(m,.middlePIP,.middleDIP,.middle),
+                  let thumb = j[.thumb], let ip = j[.thumbIP] ?? j[.thumbMP],
+                  let a = j[.indexBase], let b = j[.littleBase], let tip = j[.little],
+                  width > scale * 0.36, thumb.distance(palm) > 0.69*scale,
+                  thumb.distance(tip) > 1.15*scale else { return false }
+            let across = (a - b) * (1/width)
+            let out = thumb - a
+            return out.x*across.x + out.y*across.y > 0.20*scale &&
+                   thumb.distance(b) > ip.distance(b) + 0.065*scale
+        }()
         // Thumb to middle is intentionally distinct from an index click.
         // Ignore tips tucked against the palm and incidental contact in a fist.
         var middleGap = Double.infinity
@@ -137,10 +171,11 @@ struct Hand {
         }()
         return Hand(palm: palm, scale: scale, grip: grip, gap: gap,
                     open: count >= 3 && gap > 0.49 && i != false,
-                    victory: i == true && m == true && r == false && l == false && separated && upright && gap > 0.48,
+                    victory: peace,
                     pointing: i == true && m == false && r == false && l == false && gap > 0.52,
                     joints:j, fist:curled && reaches && i != false,
-                    pinchReachable:tapOutsideFist && !raised,middleGap:middleGap,middleRaised:raised)
+                    pinchReachable:tapOutsideFist && !raised && !peace && !surfer,middleGap:middleGap,middleRaised:raised,
+                    threeRaised:m == true && r == true && l == true,surfer:surfer)
     }
 }
 
@@ -158,6 +193,11 @@ struct Options: Codable, Equatable {
     var rightClickEnabled: Bool {
         get { secondaryTap ?? true }
         set { secondaryTap = newValue }
+    }
+    var regionShots: Bool?
+    var screenshotsEnabled: Bool {
+        get { regionShots ?? true }
+        set { regionShots = newValue }
     }
     var minimizeWindow: Bool?
     var minimizeEnabled: Bool {
@@ -189,7 +229,7 @@ struct Feedback {
 
 struct Recognizer {
     private struct Sample { let t: Double; let p: Point }
-    private enum Axis { case pending, vertical, horizontal }
+    private enum Axis { case pending, cancelled, horizontal }
     private struct Drag {
         var start: Point
         var filtered: Point
@@ -213,7 +253,7 @@ struct Recognizer {
     private var lockStart: (Double, Point, Point)?
     private var lockLatch = false
     private var lastBothOpen = -100.0
-    private var lastVictory = -100.0
+    private var lastSurfer = -100.0
     private var pointerStart: Double?
     private var pointerPos: Point?
     private(set) var locked = false
@@ -241,7 +281,7 @@ struct Recognizer {
 
     private func priority(_ h: Hand, _ o: Options) -> Int {
         if h.pinched() { return 4 }
-        if o.voice && h.victory { return 3 }
+        if o.voice && h.surfer { return 3 }
         if o.pointer && h.pointing { return 2 }
         return h.open ? 1 : 0
     }
@@ -258,6 +298,7 @@ struct Recognizer {
                 if swapped < direct { second = first; first = b }
             }
             continuing = old.palm.distance(first.palm) < max(0.21, old.scale * 1.55)
+            if old.surfer && old.side != first.side { continuing = false }
             if second == nil, let previousOther = other, cost(first,previousOther) + 0.035 < cost(first,old) {
                 continuing = false
             }
@@ -266,7 +307,7 @@ struct Recognizer {
             var takeOther = priority(b,o) > priority(first,o)
             if continuing, let old = active {
                 if let d = drag, first.pinched(continuing:true) {
-                    // Once dragging, a second pinch must never steal the page.
+                    // Keep ownership of an established lateral zoom.
                     takeOther = false
                     if d.axis == .pending, b.pinched(), let before = other, before.pinched(),
                        let p = before.grip, let q = b.grip, let held = first.grip,
@@ -299,7 +340,7 @@ struct Recognizer {
             lockLatch = false
         }
         if t - lastBothOpen > 0.42 { lockLatch = false }
-        if t - lastVictory > 0.40 { voiceLatch = false }
+        if t - lastSurfer > 0.40 { voiceLatch = false }
 
         let dual = tracking.mode == .both
         let required = dual ? nil : tracking.side
@@ -325,6 +366,11 @@ struct Recognizer {
         lockStart = nil
         if locked { return Feedback(dual ? "Locked • show both palms" : "Locked • click Unlock") }
         guard !hands.isEmpty else {
+            if let start = voiceStart, o.voice, t-lastSurfer < 0.105 {
+                // A missed frame pauses the hold. Only a visible sign can fire.
+                voiceStart = Sample(t:start.t+dt,p:start.p)
+                return Feedback("Hold surfer sign")
+            }
             if let last = samples.last, t-last.t < 0.11, active?.open == true {
                 return Feedback("Open palm")
             }
@@ -356,7 +402,7 @@ struct Recognizer {
         let h = choose(hands,o)
         if t < preventSingleUntil { return Feedback("Ready") }
 
-        if h.pinched(continuing:drag != nil), let p = h.grip {
+        if o.horizontalZoom && o.zoom, h.pinched(continuing:drag != nil), let p = h.grip {
             samples.removeAll(); voiceStart = nil; pointerStart = nil; pointerPos = nil
             guard var d = drag, p.distance(d.filtered) < max(0.18, h.scale * 1.5) else {
                 drag = Drag(start:p, filtered:p, anchor:p)
@@ -367,21 +413,18 @@ struct Recognizer {
             d.filtered = d.filtered.toward(p, alpha)
             let dx = abs(d.filtered.x - d.start.x), dy = abs(d.filtered.y - d.start.y)
             if d.axis == .pending && d.frames >= 3 {
-                if dy > 0.012 && (dy > dx * 1.08 || !o.horizontalZoom || !o.zoom) {
-                    d.axis = .vertical
-                } else if o.zoom && o.horizontalZoom && dx > 0.032 && dx > dy * 1.65 {
+                if dy > 0.012 && dy > dx * 1.08 {
+                    d.axis = .cancelled
+                } else if dx > 0.032 && dx > dy * 1.65 {
                     d.axis = .horizontal
-                } else if dy >= 0.036 { d.axis = .vertical }
+                } else if dy >= 0.036 { d.axis = .cancelled }
             }
             defer { drag = d }
             switch d.axis {
             case .pending: return Feedback("Pinched")
-            case .vertical:
-                let delta = d.filtered.y - d.anchor.y
-                guard abs(delta) >= max(0.0038, h.scale * 0.019) else { return Feedback("Scrolling") }
-                let amount = max(-135, min(135, delta * 2300 * o.speed * (o.invertScroll ? 1 : -1)))
-                d.anchor = d.filtered
-                return Feedback(amount < 0 ? "Scroll down" : "Scroll up", .scroll(Int32(amount.rounded())))
+            // A lateral middle pinch can still zoom if explicitly enabled.
+            // Vertical pinch travel must never become a wheel event.
+            case .cancelled: return Feedback("Pinched")
             case .horizontal:
                 let delta = d.filtered.x - d.anchor.x
                 if abs(delta) >= 0.068 && t - zoomLookback > 0.16 {
@@ -393,19 +436,19 @@ struct Recognizer {
         }
         if drag != nil { preventSingleUntil = t + 0.105 }
         drag = nil
-        if o.voice && h.victory {
-            samples.removeAll(); pointerStart = nil; pointerPos = nil; lastVictory = t
+        if o.voice && h.surfer {
+            samples.removeAll(); pointerStart = nil; pointerPos = nil; lastSurfer = t
             if voiceLatch || t - lastVoice < 1.35 { return Feedback("Lower your hand") }
             if let mark = voiceStart, mark.p.distance(h.palm) < 0.115 {
-                let progress = (t - mark.t) / 0.72
+                let progress = (t - mark.t) / 0.48
                 if progress >= 1 {
                     voiceLatch = true; lastVoice = t; voiceStart = nil
                     return Feedback("Skydive shortcut", .voice)
                 }
-                return Feedback("Hold V for Skydive", progress: progress)
+                return Feedback("Hold surfer sign", progress: progress)
             }
             voiceStart = Sample(t:t, p:h.palm)
-            return Feedback("Hold V for Skydive")
+            return Feedback("Hold surfer sign")
         }
         voiceStart = nil
 

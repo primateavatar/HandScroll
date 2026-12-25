@@ -55,8 +55,8 @@ enum DesktopSetup: Equatable {
     var detail: String {
         switch self {
         case .requestCamera: return "Your camera tracks your hand locally."
-        case .cameraSettings: return "Enable HandScroll in Camera."
-        case .accessibility: return "Enable HandScroll in Accessibility."
+        case .cameraSettings: return "Enable HandRiot (HandScroll) in Camera."
+        case .accessibility: return "Enable HandRiot (HandScroll) in Accessibility."
         case .restricted: return "Camera access is restricted on this Mac."
         case .waitingForCamera: return "Choose Allow in the camera prompt."
         case .resume: return "Camera paused"

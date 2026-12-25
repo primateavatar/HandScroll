@@ -8,13 +8,17 @@ struct AssistedAim {
 }
 
 // Movement is in Quartz points, so the field stays small on large displays.
-// Braking is bounded and only applies while approaching. A nudge must stay
-// inside the same control, and a departure releases immediately.
+// Only a slow, sustained approach to a single small control can cross its
+// edge. Keep the unassisted position for speed and escape detection.
 struct TargetMotion {
     private(set) var previous:CGPoint?
     private var stamp:Double?
     private var guided:CGPoint?
     private var previousRect:CGRect?
+    private var settling:Double?
+    private var snapped = false
+    static func small(_ r:CGRect) -> Bool { r.width <= 44 && r.height <= 44 }
+    static let radius = 25.0
     static func distance(_ p:CGPoint,to rect:CGRect) -> Double {
         hypot(max(0,rect.minX-p.x,p.x-rect.maxX),max(0,rect.minY-p.y,p.y-rect.maxY))
     }
@@ -24,9 +28,10 @@ struct TargetMotion {
         return ["AXButton","AXCheckBox","AXRadioButton","AXPopUpButton","AXMenuButton","AXLink","AXSwitch"].contains(role)
     }
     static func nearest(_ p:CGPoint,_ rects:[CGRect]) -> CGRect? {
-        let ranked = rects.map { ($0,distance(p,to:$0)) }.filter { $0.1 <= 15 }.sorted { $0.1 < $1.1 }
+        let ranked = rects.map { ($0,distance(p,to:$0)) }.sorted { $0.1 < $1.1 }
         guard let first = ranked.first else { return nil }
-        if ranked.count > 1 && ranked[1].1-first.1 < 2 && !first.0.contains(p) { return nil }
+        guard first.1 <= (small(first.0) ? radius : 15) else { return nil }
+        if ranked.count > 1 && ranked[1].1-first.1 < 5 && !first.0.contains(p) { return nil }
         return first.0
     }
     mutating func step(_ p:Point,rect:CGRect?,bounds:CGRect,at time:Double) -> AssistedAim {
@@ -34,7 +39,9 @@ struct TargetMotion {
         let dest = MouseDriver.location(p,bounds:bounds)
         let elapsed = time-(stamp ?? time)
         let prior = previous, oldRect = previousRect, oldGuide = guided
+        let started = settling, latched = snapped
         previous = dest; stamp = time; previousRect = rect; guided = nil
+        settling = nil; snapped = false
         guard let rect,let prior, bounds.width > 1,bounds.height > 1,
               elapsed > 0, elapsed < 0.135 else { return unmodified }
         let dx = dest.x-prior.x, dy = dest.y-prior.y
@@ -42,6 +49,24 @@ struct TargetMotion {
         guard speed < 570 else { return unmodified }
         let strength = min(1,(570-speed)/325)
         let inside = rect.contains(dest)
+        let edge = Self.distance(dest,to:rect)
+        let leaving = edge > Self.distance(prior,to:rect) + (latched ? 5 : 2.5)
+        if Self.small(rect), bounds.contains(rect), edge <= Self.radius,
+           !leaving, speed <= (latched && oldRect == rect ? 360 : 190) {
+            let began = oldRect == rect ? (started ?? time) : time
+            settling = began
+            if time-began >= 0.065 {
+                let centre = CGPoint(x:rect.midX,y:rect.midY)
+                let from = oldGuide ?? dest
+                let pull = 1-exp(-elapsed/0.021)
+                let tip = hypot(centre.x-from.x,centre.y-from.y) < 1.5 ? centre :
+                    CGPoint(x:from.x+(centre.x-from.x)*pull,y:from.y+(centre.y-from.y)*pull)
+                guided = tip
+                snapped = rect.contains(tip)
+                return AssistedAim(point:Point((tip.x-bounds.minX)/(bounds.width-1),
+                                                (tip.y-bounds.minY)/(bounds.height-1)).unit,inside:snapped)
+            }
+        }
         var result = dest
         if inside {
             let pulled = MouseDriver.location(AssistMath.pull(p,rect:rect,bounds:bounds),bounds:bounds)
@@ -114,8 +139,16 @@ final class TargetAssist {
         let length = hypot(delta.x,delta.y)
         var spots = [p]
         if length > 1 { spots.append(CGPoint(x:p.x+14*delta.x/length,y:p.y+14*delta.y/length)) }
-        for offset in [(12,0),(-12,0),(0,12),(0,-12)] {
-            spots.append(CGPoint(x:p.x+Double(offset.0),y:p.y+Double(offset.1)))
+        // Probe the whole approach ring, including diagonal near misses. Rotate
+        // the first spoke so a slow AX server cannot starve one side repeatedly.
+        let phase = Int(CACurrentMediaTime()*10) % 16
+        for i in 0..<16 {
+            let angle = Double((i*7+phase)%16)*Double.pi/8
+            let radius = TargetMotion.radius + 2
+            spots.append(CGPoint(x:p.x+radius*cos(angle),y:p.y+radius*sin(angle)))
+            if i.isMultiple(of:2) {
+                spots.append(CGPoint(x:p.x+13*cos(angle),y:p.y+13*sin(angle)))
+            }
         }
         var found = [CGRect]()
         let deadline = CACurrentMediaTime()+0.035

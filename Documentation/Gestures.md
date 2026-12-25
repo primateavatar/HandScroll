@@ -1,12 +1,24 @@
-# HandScroll 2.0
+# HandRiot 2.5
 
-Open **HandScroll**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
+Open **HandRiot**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
 On first use, follow the single action shown. Choose your hand and click **Calibrate** when prompted. Finishing the guide starts the mouse.
 
-Extend your thumb and index in an L. Steer with the centre of your fist. Pinch thumb to index and release to click. Touch thumb to middle finger and move up or down to scroll.
+Extend your thumb and index in an L. Steer with the centre of your fist. Pinch thumb to index and release to click. Make a peace sign and move up or down to scroll.
 
 The gear or menu bar icon opens Settings and suspends desktop input. Choose **Done** to return. Use the pause button to stop the camera, then **Resume** to turn it back on. A lock stays in effect until you unlock.
+
+## Take a screenshot
+
+Pinch each thumb to its index finger. Touch those two pinches together in front of you. A blue point appears near where the four fingertips meet on your main display. A small area around the middle snaps to dead centre. Left, Right, Either and Both all support this gesture.
+
+Keep pinching. Pull sideways for a square or diagonally for a rectangle. Move both hands together to position the frame. The frame uses the size of your calibrated reach.
+
+When the frame turns mint and says **Release both to save**, open both pinches in view of the camera. Opening the first freezes the frame. The second release takes the screenshot. A thumbnail confirms the PNG is saved to **Pictures/HandScroll**.
+
+To cancel, lower a hand out of view before releasing. To try again, touch your pinches together. For zoom in Both mode, start with your pinches well apart.
+
+Under **Gestures → Two-hand screenshot**, choose **Allow screenshots** to set up macOS Screen Recording, or grant access on your first attempt. If macOS asks for a relaunch, reopen HandRiot. Repeat the gesture after granting access. **Open folder** shows your PNGs in **Pictures/HandScroll**. The gesture leaves the system screenshot shortcut and its save location unchanged.
 
 ## Minimise the front window
 
@@ -20,13 +32,13 @@ If you already have a calibration, select your usual hand and click **Learn stea
 
 **Auto** estimates shake from an existing calibration until you complete the hold. The hold measures horizontal and vertical movement separately. When each axis has a repeatable rhythm, the filter averages across that interval. Otherwise it uses a short default interval. The measurements include camera noise as well as hand movement. A sustained movement or quick sweep reduces smoothing. **Strong** adds more damping for small movements. **Off** restores the 1.5 pointer filter. Learn again after changing camera position or posture. Completing a new measurement turns Auto on if stabilisation was off.
 
-**Target assist** slows a gentle approach to a supported control. Inside it, the blue ring with four ticks indicates guidance. The pointer can move up to five display points toward the centre. Move away to release. Fast passes, dragging, scrolling and HUD adjustments bypass assistance. A pinch is still required to click. Change this in Controls. It starts on unless an earlier setting disabled it.
+**Target assist** gently centres the pointer when you slow down within 25 display points of a small, isolated button. The blue ring with four ticks confirms a target. Start pinching to hold your aim while your fingers close. Reopen or move away to release. Larger controls retain a nudge of up to five points inside their bounds. Fast passes, dragging, scrolling and HUD adjustments bypass assistance. A pinch is still required to click. Change this in Controls. It starts on unless an earlier setting disabled it.
 
 The app checks nearby enabled buttons, checkboxes, pop-ups and links using macOS Accessibility. It only checks a small area by the pointer, without reading labels or text. Some apps do not expose usable controls. Practice simulates a target on the mint disc without controlling the desktop.
 
 ## Fit the screen to your reach
 
-Open the menu bar icon or the lower-right settings button. Desktop input from HandScroll stops while Settings is open. Choose the hand you want to control the desktop. Left and Right save independent fits. Either accepts either hand. Both adds two-hand zoom and lock.
+Open the menu bar icon or the lower-right settings button. Desktop input from HandRiot stops while Settings is open. Choose the hand you want to control the desktop. Left and Right save independent fits. Either accepts either hand. Both adds two-hand zoom and lock.
 
 Select **Calibrate** or **Recalibrate**. Rest your elbow and show a relaxed hand, then extend your thumb and index in an L above a loose fist. Hold it at your natural centre. The white dot follows the centre of your fist on a live mirrored view.
 
@@ -54,20 +66,22 @@ When one hand is selected, the other hand can still adjust these sliders. An unc
 | --- | --- |
 | Steer | Keep thumb and index extended, with the other fingers folded. Move the fist. |
 | Click | Pinch thumb to index, then release. Steering continues until contact. A click can use the last steady position just before the pinch. |
-| Drag | Hold the pinch until the amber ring fills, then move. Separate fingers to drop. |
+| Double-click | Aim, then pinch and release thumb and index twice quickly. Keep your fist in place. The second pinch uses the first click’s location. |
+| Drag | Hold a normal pinch until the amber ring fills, then move. Separate fingers to drop. |
+| Copy selected text | Drag to highlight. Keep thumb and index touching and raise your other three fingers to release and right-click. Choose **Copy**. If you already released, make the same shape at the end of the drag within 1.25 seconds. |
 | Park | Curl your index with thumb away. Relax briefly, reposition in view and re-extend within about two seconds to resume from the same spot. |
-| Right-click | Aim first, tap thumb to middle finger for less than 0.31 seconds, then return to aim. A scroll, tracking loss or a longer hold cancels the click. |
-| Scroll | Aim at a window. Touch thumb to middle finger with index extended and move up or down. |
+| Right-click | Aim and touch thumb to index with your middle, ring and little fingers raised. Hold briefly to open the menu once. The optional thumb-to-middle tap still works if you keep your hand still. |
+| Scroll | Aim at the window, then raise index and middle fingers in a V. Move slowly for small steps. The page follows your hand. Flick up toward the bottom of the page or down toward the top. Return to an L or open your palm to brake. |
 | Minimise | Hold only your middle finger up for 0.48 seconds. Lower it to reset. |
-| Skydive | Focus a text field. Hold a V sign for 0.72 seconds. Lower the hand before repeating. Skydive must be running and set to Control–Space. HandScroll does not submit text. |
-| Switch desktops | Swipe an open palm horizontally. Control and arrow shortcuts must be enabled and another desktop must be available. |
-| Zoom | In Both, pinch both hands at the same time before starting a drag. Spread or close them. Zoom uses Command plus or minus in the focused app. Optional one-hand zoom uses a sideways middle pinch. |
+| Skydive | Focus a text field. Extend thumb and little finger and curl the other three for half a second. Face your palm either way. Lower the sign before repeating. HandRiot uses Skydive’s Start Voice or Stop Voice command when available and Control–Space to bring up the composer. The shortcut does not submit text or end the session. |
+| Switch desktops | Swipe an open palm horizontally, then return to the L to steer. Control and arrow shortcuts must be enabled and another desktop must be available. |
+| Zoom | In Both, pinch both hands at the same time with the hands well apart before starting a drag. Spread or close them. Zoom uses Command plus or minus in the focused app. Optional one-hand zoom uses a sideways middle pinch. |
 | Lock | In Both, hold two open palms still for a second. Lower and repeat to unlock. Lock is also available in Settings. |
 
 Pointer smoothing responds to movement speed and direction. Small changes in finger spacing no longer pause steering. Precision in Gestures further reduces speed near the centre.
 
 ## Permissions
 
-Allow **HandScroll** in Camera and Accessibility. Use one copy of the app. The previous prototype was called HandScrollMouse. Quit that copy before starting this one. An existing numerical calibration is imported on first launch when available. If a permission points to an obsolete build, use Show app in Finder and reselect the installed app in Privacy & Security. HandScroll rechecks automatically.
+Allow **HandRiot** (it may appear as **HandScroll**) in Camera and Accessibility. Use one copy of the app. The previous prototype was called HandScrollMouse. Quit that copy before starting this one. An existing numerical calibration is imported on first launch when available. If a permission points to an obsolete build, use Show app in Finder and reselect the installed app in Privacy & Security. HandRiot rechecks automatically.
 
-Camera frames stay on your Mac. Calibration uses a temporary mirrored preview. The live monitor draws only hand joints. Settings and numerical calibration measurements persist locally. Accessibility enables pointer events, shortcuts, checking nearby controls for target assistance and minimising the focused window. HandScroll does not read the contents of that window.
+Camera frames stay on your Mac. Calibration uses a temporary mirrored preview. The live monitor draws only hand joints. Settings and numerical calibration measurements persist locally. Accessibility enables pointer events, shortcuts, checking nearby controls for target assistance and minimising the focused window. The surfer gesture checks Skydive’s voice menu and whether its overlay is visible. Screenshots use ScreenCaptureKit to capture a still image of your selected region on release. HandRiot excludes its own overlay and the pointer, records no audio or video and never uploads the PNGs.

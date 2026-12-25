@@ -1,12 +1,14 @@
-# HandScroll
+# HandRiot
 
 Use your Mac with one hand in the air. Aim with the centre of your fist, pinch to click, scroll a window under the pointer, or flick an open palm to change desktops. A small, collapsible preview shows the joints Apple Vision is tracking.
 
-[Get HandScroll for Mac](https://handscroll-mac.vercel.app) · [Gesture guide](Documentation/Gestures.md) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
+[Get HandRiot for Mac](https://handscroll-mac.vercel.app) · [Gesture guide](Documentation/Gestures.md) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
 
-HandScroll is free and open source under the MIT licence. It uses Swift, AppKit, SwiftUI, AVFoundation and Vision. Tracking runs on your Mac. The native app has no server connection, microphone input or video recording. The website handles sign-up separately from the app. You can also build from source without an account.
+HandRiot is free and open source under the MIT licence. It uses Swift, AppKit, SwiftUI, AVFoundation and Vision. Tracking runs on your Mac. The native app has no server connection, microphone input or video recording. The website handles sign-up separately from the app. You can also build from source without an account.
 
 ## Try it
+
+HandRiot 2.5 is the new name for HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
 
 Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one installed copy in Applications. Close earlier HandScroll builds before launching. Allow Camera and Accessibility, select your hand and follow the calibration guide. Later launches use your saved fit automatically.
 
@@ -14,12 +16,18 @@ Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one inst
 | --- | --- |
 | Form an L with thumb and index, curl the rest, move your fist | Move the pointer |
 | Pinch thumb and index, then release | Click |
-| Hold that pinch, move, release | Drag and drop |
+| Pinch and release thumb and index twice quickly | Double-click |
+| Pinch thumb and index while raising the other three fingers | Right-click |
+| Hold a regular pinch, move, release | Drag and drop |
+| After dragging, keep the pinch and raise your other three fingers | Release and right-click the selection for Copy |
 | Aim, then tap thumb and middle finger together briefly without moving | Right-click |
-| Move a thumb and middle finger pinch vertically | Scroll the window under the pointer |
+| Move a peace sign vertically | Scroll the window under the pointer. Flick to glide, then return to an L to stop |
 | Sweep an open palm left or right | Switch desktops |
 | Raise only the middle finger for about half a second | Minimise the focused window |
-| Hold a V for 0.7 seconds | Trigger Skydive if it is running |
+| Pinch thumb to index on each hand, touch the two pinches together, pull apart and release both | Save a selected area to Pictures/HandScroll |
+| Extend thumb and little finger for half a second, palm facing either way | Invoke Skydive or stop voice. Lower your hand between signs. |
+
+For tiny buttons, slow down nearby. A blue ring means you can pinch to hold the target. Screenshots are optional and need macOS Screen Recording permission. The app requests only the selected rectangle on release. It saves PNG files locally without audio. The frame starts near the meeting point of your fingers. Pull sideways for a square or diagonally for a rectangle. Move both hands together to position the frame. Open both pinches when the frame turns mint. A thumbnail confirms the save. To cancel, lower a hand out of view before releasing.
 
 Click the minus on the preview to fold it away. Click the hand on the upper slider to bring it back. The gear opens Settings and pauses desktop input. Practice is a safe place to test gestures. Use the pause button to stop the camera.
 
