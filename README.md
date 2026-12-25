@@ -1,12 +1,20 @@
 # HandRiot
 
+[![HandRiot — Gesture control for Mac](https://handriot.vercel.app/handriot.jpg)](https://handriot.vercel.app)
+
+**Give your mouse the finger.** Scroll with a peace sign. Capture a rectangle with two pinches. Minimise a window with one very specific finger. Works with [Skydive](https://openai.com/index/meet-skydive/).
+
 Use your Mac with one hand in the air. Aim with the centre of your fist, pinch to click, scroll a window under the pointer, or flick an open palm to change desktops. A small, collapsible preview shows the joints Apple Vision is tracking.
 
-[Get HandRiot for Mac](https://handscroll-mac.vercel.app) · [Gesture guide](Documentation/Gestures.md) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
+[Get HandRiot for Mac](https://handriot.vercel.app) · [Gesture guide](Documentation/Gestures.md) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
 
 HandRiot is free and open source under the MIT licence. It uses Swift, AppKit, SwiftUI, AVFoundation and Vision. Tracking runs on your Mac. The native app has no server connection, microphone input or video recording. The website handles sign-up separately from the app. You can also build from source without an account.
 
 ## Try it
+
+[Download HandRiot 2.5 for macOS](https://handriot.vercel.app/#download) · [Installation](https://handriot.vercel.app/#setup) · [Windows waitlist](https://handriot.vercel.app/#windows)
+
+The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `HandRiot-2.5-macOS.zip` is `ed55b18c59f69e7b5eeb577223d50db1ad4ab3a0cb67ee03f5b08c4222528e0b`.
 
 HandRiot 2.5 is the new name for HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
 

@@ -11,7 +11,7 @@ export HANDSCROLL_SIGN_IDENTITY
 UNIVERSAL=1 zsh build.command "$tmp"
 app="$tmp/HandScroll.app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
-name="HandScroll-$version-macOS.zip"
+name="HandRiot-$version-macOS.zip"
 mkdir -p Release
 test ! -e "Release/$name"
 codesign -dv --verbose=4 "$app" 2>&1 | grep -F "Authority=Developer ID Application:"
