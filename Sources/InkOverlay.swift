@@ -25,6 +25,8 @@ extension InkStroke {
             path.addLine(to:(b-axis-wing).cg)
         case .circle(let p,let r):
             path.addEllipse(in:CGRect(x:p.x-r,y:p.y-r,width:2*r,height:2*r))
+        case .square(let p,let r):
+            path.addRect(CGRect(x:p.x-r,y:p.y-r,width:2*r,height:2*r))
         case .free:
             for i in 1..<points.count {
                 let u = points[i-1], v = points[i]
@@ -45,7 +47,7 @@ extension InkStroke {
         // haze around an opaque centre so the slider controls the actual mark.
         func pass(_ tint:NSColor,_ width:Double,_ alpha:Double) {
             let c = tint.withAlphaComponent(alpha).cgColor
-            if points.count == 1 {
+            if points.count == 1 && shape == .free {
                 let p = points[0]
                 ctx.setFillColor(c)
                 ctx.fillEllipse(in:CGRect(x:p.x-width/2,y:p.y-width/2,width:width,height:width))

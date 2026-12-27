@@ -35,6 +35,10 @@ final class Controller: ObservableObject {
     @Published private(set) var arrowReady = false
     private let ink = InkBoard()
     private var pen = InkTracker()
+    private var scrub = InkPalm()
+    private var inkFocus:Point?
+    @Published private(set) var inkMode:InkMode = .pen
+    private var annotating:Bool { drawing && inkMode != .mouse }
     private let targets = TargetAssist()
     private var practiceMotion = TargetMotion()
     var railGeometry: Rails?
@@ -235,7 +239,7 @@ final class Controller: ObservableObject {
     func startDrawing() {
         guard live, !drawing, !selection.busy, shotTask == nil else { return }
         resetInput(keepPreview:true)
-        pen = InkTracker(); ink.reset()
+        pen = InkTracker(); ink.reset(); inkMode = .pen; ink.mode = .pen
         ink.style = brush; ink.fade = autoFade
         drawing = true; label = "Draw"; hands = []
         suspendedUntil = CACurrentMediaTime()+0.16
@@ -259,12 +263,16 @@ final class Controller: ObservableObject {
             UserDefaults.standard.set(brush.color,forKey:"brushColor")
         }
         if arrowReady != ink.arrow { arrowReady = ink.arrow }
-        if clearProgress != ink.progress { clearProgress = ink.progress }
+        if clearProgress != scrub.progress { clearProgress = scrub.progress }
         showInk?(ink,inkTools)
     }
     func inkAction(_ action:InkTool) {
         guard drawing else { return }
         switch action {
+        case .mode(let mode):
+            resetInput(keepPreview:true,keepDrawing:true)
+            inkMode = mode; ink.mode = mode
+            suspendedUntil = CACurrentMediaTime()+0.10
         case .color(let i): if InkStyle.palette.indices.contains(i) { ink.style.color = i }
         case .fade:
             autoFade.toggle(); ink.fade = autoFade; ink.expire(CACurrentMediaTime())
@@ -276,14 +284,34 @@ final class Controller: ObservableObject {
         }
         updateBrush()
     }
-    private func draw(_ frame:HandFrame) {
-        guard live, !inkTools.isEmpty else { return }
-        let screen = CGDisplayBounds(CGMainDisplayID())
-        let event = pen.step(frame.hands,time:frame.time,aspect:frame.aspect,size:Point(screen.width,screen.height),
+    private func stopPen(_ t:Double) {
+        pen = InkTracker()
+        ink.accept(.lost,origin:Point(0,0),time:t)
+        updateBrush()
+    }
+    // A pinch belongs to the canvas or the HUD for its entire lifetime.
+    // All other poses continue through Interaction, including the peace sign.
+    private func draw(_ frame:HandFrame, _ screen:CGRect) -> Bool {
+        guard live, !inkTools.isEmpty else { return true }
+        let size = Point(screen.width,screen.height)
+        let wasHeld = ink.captured
+        let event = pen.step(frame.hands,time:frame.time,aspect:frame.aspect,size:size,
                              side:tracking.side,profiles:profiles,gain:gain,precision:precision,stability:stability)
-        if let action = ink.accept(event,origin:Point(inkTools.minX,inkTools.minY),time:frame.time) {
-            inkAction(action)
-        } else { updateBrush() }
+        let action = ink.accept(event,origin:Point(inkTools.minX,inkTools.minY),time:frame.time,
+                                display:size,rotation:pen.rotation)
+        if let p = ink.tip, !inkTools.contains(CGPoint(x:p.x,y:p.y)) {
+            inkFocus = Point(p.x/(size.x-1),p.y/(size.y-1))
+        }
+        if let action { inkAction(action); return true }
+        updateBrush()
+        if ink.captured {
+            if !wasHeld {
+                input.cancel(); minimizer.cancel(); windowHint = nil; scrub = InkPalm()
+                driver.park(); drawPointer?(nil)
+            }
+            return true
+        }
+        return false
     }
     func start() {
         camera.onFrame = { [weak self] in self?.accept($0) }
@@ -308,13 +336,12 @@ final class Controller: ObservableObject {
             guard let self else { return }
             if self.drawing {
                 let now = CACurrentMediaTime()
-                if now-self.lastFrame > 0.19 && (self.ink.tip != nil || self.ink.progress > 0) {
-                    self.pen = InkTracker(); self.ink.accept(.lost,origin:Point(0,0),time:now); self.updateBrush()
+                if now-self.lastFrame > 0.19 && (self.ink.tip != nil || self.clearProgress > 0) {
+                    self.scrub = InkPalm(); self.stopPen(now)
                 }
-                return
             }
             guard self.driver.isDown || self.input.busy || self.hud.held || self.selection.busy || self.windowHint != nil else { return }
-            if CACurrentMediaTime()-self.lastFrame > (self.selection.active ? 0.36 : 0.22) { self.resetInput() }
+            if CACurrentMediaTime()-self.lastFrame > (self.selection.active ? 0.36 : 0.22) { self.resetInput(keepDrawing:true) }
         }
         watchdog = monitor
         RunLoop.main.add(monitor,forMode:.common)
@@ -323,14 +350,14 @@ final class Controller: ObservableObject {
     }
     @objc private func resetTargets() {
         targets.clear(); minimizer.cancel()
-        if input.scrollingPage || selection.busy || shotTask != nil { resetInput(keepPreview:true) }
+        if input.scrollingPage || selection.busy || shotTask != nil { resetInput(keepPreview:true,keepDrawing:true) }
     }
     @objc private func spaceChanged() {
         guard !sleeping else { return }
         spaceChange.arrived(at:CACurrentMediaTime())
         // No drag, click, hover target, or previous cursor comparison may
         // carry into the next Space. Keep the capture session running.
-        resetInput(keepPreview:true)
+        resetInput(keepPreview:true,keepDrawing:true)
         showOnCurrentSpace?()
     }
     @objc private func screenChanged() {
@@ -450,8 +477,11 @@ final class Controller: ObservableObject {
         if key != icon { icon = key; updateIcon?(name,status) }
     }
 
-    private func resetInput(keepPreview:Bool = false) {
-        if drawing {
+    private func resetInput(keepPreview:Bool = false,keepDrawing:Bool = false) {
+        scrub = InkPalm(); inkFocus = nil
+        if drawing && keepDrawing {
+            stopPen(CACurrentMediaTime())
+        } else if drawing {
             drawing = false; pen = InkTracker(); ink.reset()
             arrowReady = false; clearProgress = 0; showInk?(nil,.zero); resize?()
         }
@@ -598,13 +628,7 @@ final class Controller: ObservableObject {
         guard running && generation == frame.generation && !paused && !sleeping else { return }
         let now = CACurrentMediaTime()
         lastFrame = now
-        if now-frame.time > 0.2 { if !drawing { resetInput() }; return }
-        // Exclusive route: skip target assist, macOS mouse events, shortcut,
-        // screenshot and swipe recognisers for the entire drawing session.
-        if drawing {
-            if now >= suspendedUntil { draw(frame) }
-            return
-        }
+        if now-frame.time > 0.2 { resetInput(keepDrawing:true); return }
         if !ready { ready = true; refreshIcon() }
         if var session = calibrator {
             guard session.step != .complete else { return }
@@ -620,7 +644,7 @@ final class Controller: ObservableObject {
         }
         // A monitor is a view of the camera, not a side effect of desktop input.
         // Keep it live during the Spaces animation and physical mouse takeover.
-        if showMonitor && surface == .hud && now - lastPreview >= 1.0/24.0 {
+        if showMonitor && !drawing && surface == .hud && now - lastPreview >= 1.0/24.0 {
             lastPreview = now
             if !frame.hands.isEmpty || !hands.isEmpty { hands = frame.hands }
             if aspect != frame.aspect { aspect = frame.aspect }
@@ -630,16 +654,25 @@ final class Controller: ObservableObject {
             guard spaceChange.canControl(frameTime:frame.time) else { return }
             if !Output.trusted || driver.userTookOver() {
                 if driver.isDown { driver.release(at:CGEvent(source:nil)?.location) }
-                resetInput(keepPreview:true); suspendedUntil = now + 0.65; label = "Mouse parked"; return
+                resetInput(keepPreview:true,keepDrawing:true); suspendedUntil = now + 0.65; label = "Mouse parked"; return
             }
         }
         let bounds = CGDisplayBounds(CGMainDisplayID())
         // Touching two closed pinches works even with a single control
         // hand selected. Own both grips until release or cancellation.
-        if live && options.screenshotsEnabled && handleShot(frame,bounds:bounds,now:now) { return }
+        if live && options.screenshotsEnabled && handleShot(frame,bounds:bounds,now:now) {
+            if drawing { scrub = InkPalm(); stopPen(frame.time) }
+            return
+        }
+        if annotating {
+            let pair = tracking.mode == .both && options.zoom && frame.hands.count == 2 &&
+                frame.hands.allSatisfy { $0.pinched() && !$0.middlePinch(profiles.forHand($0.side)) }
+            if pair || input.ownsZoom(at:frame.time) { stopPen(frame.time) }
+            else if draw(frame,bounds) { return }
+        }
         // Slider capture takes place ahead of the desktop gesture filter and
         // accepts either hand, even when the pointer is restricted to one side.
-        if live && (input.canUseHUD || hud.held) && !driver.isDown, let rails = railGeometry {
+        if live && !drawing && (input.canUseHUD || hud.held) && !driver.isDown, let rails = railGeometry {
             let change = hud.step(frame.hands.filter { !$0.middleRaised && !$0.surfer && !$0.victory && !$0.raisedPinch(profiles.forHand($0.side)) },time:frame.time,aspect:frame.aspect,rails:rails,
                                   profiles:profiles,primary:input.controllingHand,cursor:input.aimed,
                                   gain:gain,scroll:options.speed,precision:precision)
@@ -659,11 +692,12 @@ final class Controller: ObservableObject {
         else if frame.hands.contains(where: { $0.victory || $0.middleGap < 0.49 }), let p = CGEvent(source:nil)?.location, bounds.contains(p) {
             current = Point((p.x-bounds.minX)/max(1,bounds.width-1),(p.y-bounds.minY)/max(1,bounds.height-1))
         }
+        if annotating, let inkFocus { current = inkFocus }
         let candidate = frame.hands.filter { $0.pointing || $0.fist || $0.victory || $0.middleGap < 0.5 }.max { $0.scale < $1.scale }
         let side = tracking.side ?? input.controllingHand?.side ?? candidate?.side
         let fit = profiles.forHand(side)
         let magnet:((Point)->AssistedAim)?
-        if assist && live && cue == nil {
+        if assist && live && !annotating && cue == nil {
             magnet = { [targets] p in targets.move(p,bounds:bounds,now:now) }
         } else if assist && setupOpen {
             let pad = CGRect(x:0,y:0,width:381,height:149)
@@ -673,8 +707,24 @@ final class Controller: ObservableObject {
                 self?.practiceMotion.step(p,rect:disc,bounds:pad,at:now) ?? AssistedAim(point:p)
             }
         } else { magnet = nil }
-        let state = input.step(frame.hands,time:frame.time,aspect:frame.aspect,tracking:tracking,options:options,
-                               profile:fit,gain:gain,hold:hold,precision:precision,current:current,stability:stability,assist:magnet)
+        let wasScrolling = input.scrollingPage
+        var state = input.step(frame.hands,time:frame.time,aspect:frame.aspect,tracking:tracking,options:options,
+                               profile:fit,gain:gain,hold:hold,precision:precision,current:current,stability:stability,assist:magnet,annotating:annotating)
+        if drawing {
+            var swipe:Int?
+            if case .space(let n) = state.gesture?.action { swipe = n; state.gesture = nil }
+            if state.gesture?.action != nil || input.busy { scrub = InkPalm() }
+            let motion = scrub.step(frame.hands,side:tracking.side,time:frame.time,swipe:swipe)
+            switch motion {
+            case .none: break
+            case .clear: ink.clear(); stopPen(frame.time)
+            case .space(let n):
+                if !driver.isDown && !input.busy && state.gesture?.action == nil {
+                    state.gesture = Feedback("Switch desktop",.space(n))
+                }
+            }
+            if clearProgress != scrub.progress { updateBrush() }
+        }
         var caption = state.caption
         if let outcome = minimizer.update(state,pending:input.minimizing,live:live && !driver.isDown) {
             caption = outcome
@@ -693,7 +743,14 @@ final class Controller: ObservableObject {
                 locked = value; driver.reset(); drawPointer?(nil); refreshIcon()
             }
             if live {
+                if annotating && !wasScrolling && state.cursor.phase == .scrolling, let p = state.cursor.position {
+                    // Bind the wheel to the window under the last pen tip.
+                    driver.park(); _ = driver.apply(.move(p),bounds:bounds,time:now)
+                }
                 for event in state.cursor.events {
+                    if annotating {
+                        guard case .rightClick = event else { continue }
+                    }
                     if !driver.apply(event,bounds:bounds,time:now) { resetInput(); return }
                 }
                 if !input.busy && !driver.isDown { driver.park() }
@@ -710,13 +767,14 @@ final class Controller: ObservableObject {
                         }
                     case .space:
                         spaceChange.sent(at:now)
-                        resetInput(keepPreview:true)
+                        resetInput(keepPreview:true,keepDrawing:true)
                         Output.send(action)
                     case .zoom: Output.send(action)
                     default: break
                     }
                 }
-                if state.cursor.position == nil, state.gesture?.action == nil, !driver.isDown, let rails = railGeometry,
+                if annotating && state.cursor.phase != .scrolling { drawPointer?(nil) }
+                else if !drawing, state.cursor.position == nil, state.gesture?.action == nil, !driver.isDown, let rails = railGeometry,
                    let preview = HUDInput.approach(frame.hands,selected:tracking.side,aspect:frame.aspect,rails:rails,
                                                    profiles:profiles,gain:gain,precision:precision) {
                     drawPointer?(CursorFrame(phase:.aiming,position:preview,aperture:0.02))

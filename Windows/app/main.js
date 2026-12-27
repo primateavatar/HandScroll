@@ -32,6 +32,14 @@ swatches.forEach((s,i)=>{
 })
 $('#width').oninput=e=>{width=Number(e.target.value);brush()}
 $('#fade').onclick=()=>{fade=!fade;brush()}
+const modes=[...document.querySelectorAll('[data-mode]')]
+function chooseTool(mode){
+  c.clear();drawing.select(mode)
+  modes.forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===mode))
+  $('#inkHint').textContent=drawing.hint
+  quietUntil=performance.now()+100
+}
+modes.forEach(el=>el.onclick=()=>{if(drawing&&!changing)chooseTool(el.dataset.mode)})
 $('#undo').onclick=()=>send('inkUndo')
 $('#clear').onclick=()=>send('inkClear')
 $('#draw').onclick=()=>{
@@ -58,7 +66,7 @@ const inkTools={
   },
   activate(id){
     if(id.startsWith('swatch'))swatches[Number(id.slice(6))]?.click()
-    else if(['fade','undo','clear','done'].includes(id))$('#'+id).click()
+    else if(modes.some(el=>el.id===id)||['fade','undo','clear','done'].includes(id))$('#'+id).click()
   }
 }
 function leaveInk(){
@@ -164,7 +172,7 @@ function processFrame(id){
         if(active==='live'){
           send('heartbeat')
           if(!changing&&t>=quietUntil){
-            if(drawing)$('#inkHint').textContent=drawing.frame(hands,t,o,display,project)
+            if(drawing)$('#inkHint').textContent=c.frame(hands,t,ratio,drawing,display)
             else{
               const msg=c.frame(hands,t,ratio)
               if(t>toast)$('#status').textContent=msg
@@ -234,7 +242,7 @@ $('details').ontoggle=()=>{if($('details').open)$('details').scrollIntoView({blo
 bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registered,display:bounds}})=>{
   if(type==='inkReady'&&active==='live'){
     display=bounds;changing=false;drawing=new DrawSession(send,inkTools)
-    document.body.classList.add('drawing')
+    document.body.classList.add('drawing');chooseTool('pen')
     quietUntil=performance.now()+160
     $('#inkHint').textContent='Pinch to draw'
     brush()
@@ -287,6 +295,16 @@ async function checkCalibration(){
   if(color!==1)throw Error('Ink colour')
   send('inkBegin',{x:75,y:75});send('inkMove',{x:310,y:115,text:'arrow'});send('inkEnd')
   send('inkBegin',{x:60,y:70});send('inkMove',{x:150,y:120});send('inkEnd',{text:'circle',x:120,y:130,w:60})
+  if(modes.length!==5||$('#inkHint').getBoundingClientRect().bottom>innerHeight+1)throw Error('Shape controls clipped')
+  for(const el of modes){
+    el.click()
+    if(el.getAttribute('aria-pressed')!=='true'||el.dataset.mode!==drawing.mode)throw Error('Mode switch')
+    if(['arrow','circle','square'].includes(drawing.mode)){
+      send('inkBegin',{x:90,y:170,w:55,h:65,text:drawing.mode})
+      send('inkMove',{x:130,y:210,w:112,h:135,text:drawing.mode})
+      send('inkEnd')
+    }
+  }
   $('#undo').click();$('#clear').click();$('#done').click()
   for(let i=0;i<40&&drawing;i++)await new Promise(resolve=>setTimeout(resolve,75))
   if(drawing||changing)throw Error('Draw exit')

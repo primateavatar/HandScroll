@@ -17,3 +17,6 @@ footer{flex-wrap:wrap}footer button{font-size:12px;padding:4px 6px;color:#d5c1ff
 [data-color]:before{content:'';width:21px;height:21px;border-radius:100%;background:var(--swatch)}
 [data-color][aria-pressed=true]:before{outline:2px solid white;outline-offset:3px}
 #inkHint{font:600 11px "Segoe UI",sans-serif;color:#d2d9dc;text-align:center}
+#ink [data-mode]{flex:1;display:grid;place-items:center;border-radius:11px}
+#ink [data-mode][aria-pressed=true]{background:var(--ink);color:#0e1210}
+#modes svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}

@@ -161,7 +161,7 @@ export class Controller {
     }
     if(opt.shots){this.resetAction();return 'Touch both pinches'}
   }
-  frame(hands,t,cam=4/3){
+  frame(hands,t,cam=4/3,draw=null,display=null){
     const dt=t-this.last
     if(dt<=0||dt>450){
       if(this.shot){this.last=t;return this.finish('cancel')}
@@ -175,12 +175,34 @@ export class Controller {
     }
     if(t<this.stopUntil)return 'Relax your hand'
     const two=this.two(hands,t,cam)
-    if(two)return two
+    if(two){draw?.interrupt();return two}
     const h=choose(hands,opt.hand,this.prior)
+    const annotating=draw&&draw.mode!=='mouse'
+    let hint
+    if(draw){
+      if(annotating){
+        opt.cameraAspect=cam
+        hint=draw.frame(hands,t,opt,display,project)
+        if(draw.line||draw.control){
+          this.resetAction()
+          return hint
+        }
+      }
+      const eligible=hands.filter(v=>[v.side,'both','either'].includes(opt.hand))
+      if(eligible.length>1||this.drag||this.tap||h&&(h.aim||h.pinch||h.menu||h.peace||h.shaka||h.bird)){
+        draw.palm.prev=draw.palm.pending=null
+      }else{
+        const action=draw.palm.step(h,t,cam,opt.swipe)
+        if(action){
+          this.resetAction();this.emit(action)
+          return action==='inkClear'?'Cleared':'Switch desktop'
+        }
+      }
+    }
     if(!h){
       this.hold=null;this.pan=null;this.velocity=0;this.scroll=null
       if(t-this.seen>135){this.resetAction();this.cursor=null;this.prior=null;this.latched=null}
-      return 'Show your hand'
+      return hint||'Show your hand'
     }
     if(this.prior&&dist(h.palm,this.prior,cam)>.35){
       this.resetAction();this.cursor=null;this.prior=null;return 'Reacquiring'
@@ -189,6 +211,7 @@ export class Controller {
     const pose=h.menu?'right':h.bird&&opt.minimise?'minimise':h.shaka&&opt.voice?'voice':null
     if(!pose){this.hold=null;if(!h.pinch&&!h.spread)this.latched=null}
     if(pose==='right'){
+      if(annotating&&draw.focus&&this.hold?.name!=='right'&&this.latched!=='right')this.emit('move',draw.focus)
       this.pan=null
       if(this.drag)this.emit('up')
       this.drag=false;this.tap=null;this.velocity=0;this.scroll=null
@@ -220,7 +243,10 @@ export class Controller {
     }
     if(h.peace){
       this.pan=null;this.velocity=0
-      if(!this.scroll)this.scroll={y:h.palm.y,last:t,v:0,at:t}
+      if(!this.scroll){
+        if(annotating&&draw.focus)this.emit('move',draw.focus)
+        this.scroll={y:h.palm.y,last:t,v:0,at:t}
+      }
       const s=this.scroll,delta=h.palm.y-s.y
       if(Math.abs(delta)>.0025){
         // Positive wheel goes toward the top. Moving up lifts page contents.
@@ -242,7 +268,8 @@ export class Controller {
       this.emit('wheel',Math.round(this.velocity*elapsed));this.velocity*=Math.exp(-elapsed/240)
       return 'Gliding'
     }
-    if(h.spread&&opt.swipe){
+    if(annotating)return hint
+    if(!draw&&h.spread&&opt.swipe){
       if(this.latched==='swipe')return 'Relax your hand'
       if(!this.pan||t-this.pan.t>480)this.pan={p:h.palm,t}
       const delta=diff(h.palm,this.pan.p)

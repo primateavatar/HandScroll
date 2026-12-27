@@ -114,7 +114,7 @@ test('Draw owns the pinch and a stroke crossing Done never activates a button',(
   const {run,events,tools,names}=inkRig()
   run(0,pose(.42,.45,'pinch'));run(40,pose(.42,.45));run(80,pose(.425,.45,'pinch'))
   run(120,pose(.49,.47,'pinch'));run(180,pose(.59,.51,'pinch'));run(240,pose(.68,.54,'pinch'))
-  run(270,pose(.68,.54));run(310,pose(.68,.54))
+  run(270,pose(.68,.54))
   assert.deepEqual(events.find(e=>e.type==='inkBegin').data,events.find(e=>e.type==='inkHover').data)
   assert.equal(names().at(-1),'inkEnd')
   assert.equal(names().filter(k=>k==='inkBegin').length,1)
@@ -139,11 +139,85 @@ test('Draw tracking loss, other hand and held pinch never bridge strokes',()=>{
   assert(!names().includes('inkEnd'))
   assert.equal(names().filter(n=>n==='inkBegin').length,1)
 })
-test('Draw open palm clearing needs a steady hold and fires once',()=>{
-  const {run,names}=inkRig()
-  for(let i=0;i<26;i++)run(i*40,pose(.5,.5,'spread'))
-  assert.equal(names().filter(n=>n==='inkClear').length,1)
-  assert(names().every(n=>n.startsWith('ink')))
+function drawReplay(){
+  const {events,c,names}=rig()
+  c.settings.hand='left'
+  const draw=new DrawSession(c.emit,{width:()=>8,hit:()=>null})
+  const run=(t,...hands)=>c.frame(hands,t,1,draw,{width:1001,height:801})
+  return {c,draw,run,names,events}
+}
+test('A slight opening lifts without another sample or a false start',()=>{
+  const {run,names}=inkRig(), p=pose(.46,.5,'pinch')
+  run(0,pose(.46,.5));run(40,p);run(80,{...p,gap:.24})
+  assert.equal(names().at(-1),'inkMove')
+  run(120,{...p,gap:.30})
+  assert.equal(names().at(-1),'inkEnd')
+  run(160,{...p,gap:.30});run(200,{...p,gap:.28})
+  assert.equal(names().filter(n=>n==='inkBegin').length,1)
+  run(240,p)
+  assert.equal(names().at(-1),'inkBegin')
+})
+test('Scrub needs two reversals, never erases a resting palm or changes desktops',()=>{
+  const pass=[.4,.44,.48,.52,.56,.6],back=pass.toReversed()
+  const wave=(samples,swipe=true)=>{
+    const {run,names,c}=drawReplay();c.settings.swipe=swipe
+    samples.forEach((x,i)=>run(i*40,pose(x,.5,'spread')))
+    return names().filter(type=>type!=='inkLost')
+  }
+  assert.deepEqual(wave(Array(40).fill(.5)),[])
+  assert.deepEqual(wave([...pass,...back]),[])
+  assert.deepEqual(wave([...pass,...back,...pass,...back]),['inkClear'])
+  assert.deepEqual(wave([...back,...pass,...back],false),['inkClear'])
+  assert.deepEqual(wave([...pass,...Array(12).fill(.6)]),['previous'])
+})
+test('Peace scroll uses the last tip. Ordinary pinches cannot click through the canvas',()=>{
+  const {run,names,events}=drawReplay()
+  run(0,pose(.4,.5));run(40,pose(.4,.5,'pinch'));run(80,pose(.45,.5,'pinch'))
+  run(120,pose(.45,.5,'peace'));run(160,pose(.45,.55,'peace'))
+  assert.equal(names().filter(n=>n==='inkEnd').length,1)
+  assert.equal(events.filter(e=>e.type==='move').length,1)
+  assert(names().includes('wheel'))
+  assert(!names().some(n=>['click','up','down'].includes(n)))
+  run(200,pose(.45,.55));run(240,pose(.45,.55,'pinch'))
+  assert.equal(names().at(-1),'inkBegin')
+})
+test('Arrow, circle and square can be stamped or dragged from the centre',()=>{
+  for(const tool of ['arrow','circle','square']){
+    const {draw,run,events,names}=drawReplay()
+    draw.select(tool)
+    run(0,pose(.26,.70));run(40,pose(.26,.70,'pinch'))
+    const begin=events.at(-1).data
+    assert.equal(begin.text,tool)
+    if(tool==='arrow')assert(begin.w>begin.x&&begin.h<begin.y)
+    else assert.equal(begin.w,48)
+    run(80,pose(.38,.61,'pinch'))
+    const move=events.at(-1).data
+    if(tool==='arrow')assert(move.w>begin.w&&move.h<begin.h)
+    else assert(move.w>48)
+    run(120,pose(.38,.61))
+    assert.equal(names().at(-1),'inkEnd')
+    assert(!names().includes('click'))
+  }
+})
+test('Mouse tool clicks through marks and a two-pinch shot still works',()=>{
+  const {draw,c,run,names}=drawReplay()
+  draw.select('mouse')
+  run(0,pose());run(40,pose(.5,.5,'pinch'));run(90,pose())
+  assert(names().includes('click'));assert(!names().includes('inkBegin'))
+  c.clear();draw.select('pen')
+  run(150,...together())
+  assert.equal(names().at(-1),'frame')
+  assert(!names().includes('inkBegin'))
+})
+test('Skydive, minimise and right click still work with a drawing tool selected',()=>{
+  for(const [gesture,action] of [['bird','minimise'],['shaka','voice'],['menu','right']]){
+    const {run,c,names}=drawReplay()
+    c.settings.voice=true
+    run(0,pose())
+    for(let i=1;i<17;i++)run(i*40,pose(.5,.5,gesture))
+    assert(names().includes(action))
+    assert(!names().includes('inkBegin'))
+  }
 })
 test('A held straight stroke snaps to an arrow and a round loop to a circle',()=>{
   const line=new InkLine({x:90,y:70},0,8)

@@ -3,6 +3,13 @@ import SwiftUI
 struct BrushHUD:View {
     @ObservedObject var model:Controller
     private let names = ["Lime","Pink","Cyan","White"]
+    private let symbols = ["pencil","arrow.up.right","circle","square","cursorarrow"]
+    private let tools = ["Freehand","Arrow","Circle","Square","Mouse"]
+    private let hints = ["Pinch to draw. Scrub with an open palm to clear.",
+                         "Pinch the target, then pull the tail in any direction.",
+                         "Pinch the centre, then pull to resize.",
+                         "Pinch the centre, then pull to resize.",
+                         "Click and drag while keeping your marks visible."]
     private var tint:Color { Color(nsColor:model.brush.tint) }
     private var size:Double { Double(model.brush.width) }
     private var preview:some View {
@@ -40,6 +47,19 @@ struct BrushHUD:View {
     }
     var body:some View {
         ZStack {
+            ForEach(InkMode.allCases,id:\.rawValue) { mode in
+                let i = mode.rawValue
+                let selected = model.inkMode == mode
+                Button { model.inkAction(.mode(mode)) } label: {
+                    Image(systemName:symbols[i]).font(.system(size:17,weight:.semibold))
+                        .foregroundStyle(selected ? Color.black : Color.white)
+                        .frame(width:51,height:36)
+                        .background(selected ? tint : Color.white.opacity(0.09),in:RoundedRectangle(cornerRadius:12))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).position(x:30+60*Double(i),y:145)
+                    .accessibilityLabel(tools[i]).accessibilityValue(selected ? "Selected" : "")
+                    .help(hints[i])
+            }
             preview
             slider
             Text("\(model.brush.width) pt").monospacedDigit().position(x:275,y:23)
