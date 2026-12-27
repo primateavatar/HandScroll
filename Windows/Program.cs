@@ -93,7 +93,10 @@ namespace HandRiot {
                 if(!smoke){shortcut=RegisterHotKey(Handle,1,0x4003,0x50);guard.Start();}
                 // Render the genuine setup UI at 2x for the desktop Store listing.
                 if(smoke){
-                    ClientSize=new Size(1560,1180);
+                    // A hosted runner can have a 1024x768 desktop. Keep the form in
+                    // bounds and render the full child surface at the target DPI.
+                    view.Dock=DockStyle.None;
+                    view.Size=new Size(1560,1180);
                     view.ZoomFactor=192.0/DeviceDpi;
                 }
                 web.Navigate(url);
@@ -128,6 +131,7 @@ namespace HandRiot {
                         using(var file=File.Create(TestFile(".png")))
                             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
                         view.ZoomFactor=1;
+                        view.Dock=DockStyle.Fill;
                         Tell("check-calibration");
                     }
                     if(c.type=="start"){LayoutApp(true);Tell("started");}
