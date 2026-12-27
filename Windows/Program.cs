@@ -65,13 +65,13 @@ namespace HandRiot {
             try {Process.Start(new ProcessStartInfo(SupportURL(updates)){UseShellExecute=true});}
             catch {MessageBox.Show("Open "+SupportURL(updates)+" in your browser.","Fingermouse");}
         }
-        void LayoutApp(bool hud){
+        void LayoutApp(bool hud,bool draw=false){
             var a=Screen.PrimaryScreen.WorkingArea;
             float scale=DeviceDpi/96f;
             FormBorderStyle=hud?FormBorderStyle.None:FormBorderStyle.FixedSingle;
             TopMost=hud;
-            ClientSize=new Size(Math.Min((int)((hud?222:780)*scale),a.Width-12),
-                Math.Min((int)((hud?136:590)*scale),a.Height-52));
+            ClientSize=new Size(Math.Min((int)((draw?300:hud?234:780)*scale),a.Width-12),
+                Math.Min((int)((draw?150:hud?136:590)*scale),a.Height-52));
             Location=hud?new Point(a.Right-Width-14,a.Bottom-Height-14):
                 new Point(a.Left+(a.Width-Width)/2,a.Top+(a.Height-Height)/2);
         }
@@ -118,9 +118,21 @@ namespace HandRiot {
         void Tell(string type,string message=""){
             if(closing||view.CoreWebView2==null)return;
             var r=Screen.PrimaryScreen.Bounds;
-            view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {type,message,aspect=(double)r.Width/r.Height,shortcut}));
+            double scale=DeviceDpi/96.0;
+            var display=new {width=r.Width/scale,height=r.Height/scale,left=(Left-r.X)/scale,top=(Top-r.Y)/scale};
+            view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {type,message,aspect=(double)r.Width/r.Height,shortcut,display}));
         }
-        void Disarm(){active=false;pulse.Reset();desktop.Reset();}
+        bool drawing;
+        void Disarm(){
+            active=false;pulse.Reset();desktop.Reset();
+            if(drawing&&!closing){drawing=false;LayoutApp(true);}
+        }
+        void DrawMode(bool enabled){
+            desktop.Reset();drawing=enabled;
+            LayoutApp(true,enabled);
+            if(enabled)desktop.StartInk();
+            Tell(enabled?"inkReady":"inkStopped");
+        }
         void Toggle(){
             if(active){Disarm();Tell("paused");}
             else Tell("resume");
@@ -148,6 +160,9 @@ namespace HandRiot {
                         Tell("check-calibration");
                     }
                     if(c.type=="start"){LayoutApp(true);Tell("started");}
+                    if(c.type=="inkStart")DrawMode(true);
+                    if(c.type=="inkDone")DrawMode(false);
+                    if(drawing&&c.type.StartsWith("ink")&&c.type!="inkStart")desktop.Act(c);
                     if(c.type=="passed"){
                         if(!SupportURL(false).Contains("#feedback/win/")||!SupportURL(true).Contains("#updates/win/"))throw new InvalidOperationException("Support routes");
                         File.WriteAllText(TestFile(".txt"),"PASS - installed UI, offline model, video inference, four-corner calibration, HUD and pause");
@@ -165,6 +180,8 @@ namespace HandRiot {
                     case "start":
                         if(allowCamera){Disarm();LayoutApp(true);pulse.Restart();active=true;Tell("started");}
                         return;
+                    case "inkStart": if(active&&!drawing)DrawMode(true);return;
+                    case "inkDone": if(active&&drawing)DrawMode(false);return;
                     case "pause": Disarm();return;
                     case "heartbeat": if(active)pulse.Restart();return;
                     case "quit": Close();return;

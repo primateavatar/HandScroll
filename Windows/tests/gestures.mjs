@@ -99,3 +99,62 @@ test('closed fists do not arm a capture',()=>{
   run(10,...together().map(h=>({...h,reach:false,pinch:false})))
   assert.deepEqual(names(),[])
 })
+
+import {DrawSession,InkLine,thickness} from '../app/ink.mjs'
+function inkRig(){
+  const events=[],tools=[]
+  const session=new DrawSession((type,data)=>events.push({type,data}),{
+    width:()=>8,hit:p=>p.x>690?(p.y<350?'width':'done'):null,
+    slide:p=>tools.push(thickness((p.x-700)/160)),activate:key=>tools.push(key)})
+  const display={width:1001,height:801},o={speed:1,fit:defaultFit(),hand:'left'}
+  const run=(t,...hands)=>session.frame(hands,t,o,display,project)
+  return {run,events,tools,names:()=>events.map(e=>e.type)}
+}
+test('Draw owns the pinch and a stroke crossing Done never activates a button',()=>{
+  const {run,events,tools,names}=inkRig()
+  run(0,pose(.42,.45,'pinch'));run(40,pose(.42,.45));run(80,pose(.425,.45,'pinch'))
+  run(120,pose(.49,.47,'pinch'));run(180,pose(.59,.51,'pinch'));run(240,pose(.68,.54,'pinch'))
+  run(270,pose(.68,.54));run(310,pose(.68,.54))
+  assert.deepEqual(events.find(e=>e.type==='inkBegin').data,events.find(e=>e.type==='inkHover').data)
+  assert.equal(names().at(-1),'inkEnd')
+  assert.equal(names().filter(k=>k==='inkBegin').length,1)
+  assert.deepEqual(tools,[])
+  assert(names().every(n=>n.startsWith('ink')))
+  run(400,pose(.68,.54));run(460,pose(.68,.54,'pinch'));run(510,pose(.68,.54));run(560,pose(.68,.54))
+  assert.deepEqual(tools,['done'])
+})
+test('Draw slider covers 2–32 points, holds off panel and makes no ink',()=>{
+  assert.deepEqual([-.2,0,.5,1,1.5].map(thickness),[2,2,17,32,32])
+  const {run,tools,names}=inkRig()
+  run(0,pose(.608,.34));run(40,pose(.608,.34,'pinch'))
+  run(90,pose(.72,.34,'pinch'));run(150,pose(.57,.36,'pinch'));run(210,pose(.57,.36));run(250,pose(.57,.36))
+  assert.deepEqual(tools.slice(0,3),[2,32,2])
+  assert(!names().includes('inkBegin'))
+})
+test('Draw tracking loss, other hand and held pinch never bridge strokes',()=>{
+  const {run,names}=inkRig()
+  run(0,pose());run(30,pose(.5,.5,'pinch'));run(90,pose(.56,.48,'pinch'))
+  run(130,{...pose(.56,.5,'pinch'),side:'right'});run(180,pose(.5,.5,'pinch'))
+  assert.equal(names().at(-1),'inkLost')
+  assert(!names().includes('inkEnd'))
+  assert.equal(names().filter(n=>n==='inkBegin').length,1)
+})
+test('Draw open palm clearing needs a steady hold and fires once',()=>{
+  const {run,names}=inkRig()
+  for(let i=0;i<26;i++)run(i*40,pose(.5,.5,'spread'))
+  assert.equal(names().filter(n=>n==='inkClear').length,1)
+  assert(names().every(n=>n.startsWith('ink')))
+})
+test('A held straight stroke snaps to an arrow and a round loop to a circle',()=>{
+  const line=new InkLine({x:90,y:70},0,8)
+  line.add({x:260,y:72},100);line.add({x:262,y:71},500)
+  assert.deepEqual(line.result(),{})
+  line.add({x:262,y:73},560)
+  assert.equal(line.result().text,'arrow')
+  line.add({x:300,y:160},600)
+  assert.deepEqual(line.result(),{})
+  const circle=new InkLine({x:180,y:160},0,4)
+  for(let i=1;i<=38;i++)circle.add({x:100+80*Math.cos(i*Math.PI/19),y:160+75*Math.sin(i*Math.PI/19)},i*38)
+  assert.equal(circle.result().text,'circle')
+  assert(Math.abs(circle.result().w-77.5)<1)
+})

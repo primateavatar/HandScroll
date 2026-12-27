@@ -8,7 +8,7 @@ if(!(Test-Path 'stage/app/vendor/hand_landmarker.task')){throw 'Run prepare.ps1 
 dotnet build HandRiot.csproj -c Release -o dist --nologo
 New-Item -Type Directory -Force out | Out-Null
 # Avoid mixing a previous preflight package with an official one.
-Remove-Item out/Fingermouse-2.6.2-*-x64.msix -ErrorAction SilentlyContinue
+Remove-Item out/Fingermouse-2.7.0-*-x64.msix -ErrorAction SilentlyContinue
 Copy-Item dist/HandRiot.exe*,dist/Microsoft.Web.WebView2.Core.dll,dist/Microsoft.Web.WebView2.WinForms.dll stage/
 $wv="$HOME/.nuget/packages/microsoft.web.webview2/1.0.3537.50"
 $loader=Get-ChildItem $wv -Recurse -Filter WebView2Loader.dll | Where-Object FullName -Match 'x64' | Select-Object -First 1
@@ -20,11 +20,12 @@ Invoke-WebRequest 'https://www.apache.org/licenses/LICENSE-2.0.txt' -OutFile sta
 Copy-Item app/* stage/app/
 # Map ESM files to a known Windows MIME extension on a clean installation.
 Move-Item -Force stage/app/gestures.mjs stage/app/gestures.js
+Move-Item -Force stage/app/ink.mjs stage/app/ink.js
 Move-Item -Force stage/app/vendor/vision_bundle.mjs stage/app/vendor/vision_bundle.js
 (Get-Content stage/app/main.js -Raw).Replace('.mjs','.js') | Set-Content stage/app/main.js -Encoding utf8
 if(Test-Path stage/AppxManifest.xml){Remove-Item stage/AppxManifest.xml}
 & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Qp Setup.iss
-$exe=(Get-Item 'out/Fingermouse-2.6.2-Windows-x64.exe').FullName
+$exe=(Get-Item 'out/Fingermouse-2.7.0-Windows-x64.exe').FullName
 $install=Join-Path $env:TEMP ("Fingermouse-"+[guid]::NewGuid().ToString('N'))
 $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$install"" /NOICONS" -PassThru -Wait
 if($p.ExitCode -ne 0){throw "Installation failed $($p.ExitCode)"}
@@ -63,7 +64,7 @@ if($Identity -or $Publisher -or $PublisherName){
 }
 $manifest.Save("$PSScriptRoot/stage/AppxManifest.xml")
 $makeappx=(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Sort-Object FullName | Select-Object -Last 1).FullName
-$msix="out/Fingermouse-2.6.2-$kind-x64.msix"
+$msix="out/Fingermouse-2.7.0-$kind-x64.msix"
 & $makeappx pack /d stage /p $msix /o
 & $makeappx unpack /p $msix /d "$install-check" /o
 foreach($item in Get-ChildItem stage -File -Recurse){

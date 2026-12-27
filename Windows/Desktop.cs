@@ -48,10 +48,20 @@ namespace HandRiot {
         readonly Frame outline=new Frame();
         Rectangle selected;
         readonly Form host;
+        InkWindow ink;
         public Desktop(Form window){ host=window; }
         static int Pixel(double v,int size)=>(int)Math.Round(Math.Min(1,Math.Max(0,v))*size);
         void Release(){ if(held)held=!Send(Mouse(4)); }
-        public void Reset(){ Release(); selected=Rectangle.Empty; outline.Hide(); }
+        public void Reset(){
+            Release(); selected=Rectangle.Empty; outline.Hide();
+            ink?.Dispose();ink=null;
+        }
+        public void StartInk(){
+            Reset();
+            if(held)throw new InvalidOperationException("Mouse is still down");
+            ink=new InkWindow(host);
+            ink.Begin();
+        }
         void Preview(Command c, Rectangle s){
             int l=s.Left+Pixel(c.x,s.Width), t=s.Top+Pixel(c.y,s.Height);
             selected=Rectangle.FromLTRB(l,t,s.Left+Pixel(c.x+c.w,s.Width),s.Top+Pixel(c.y+c.h,s.Height));
@@ -77,6 +87,8 @@ namespace HandRiot {
             return "Saved · Pictures / HandRiot";
         }
         public string Act(Command c) {
+            // Ink commands and desktop commands cannot run in the same mode.
+            if(ink!=null){ink.Accept(c);return null;}
             var s=Screen.PrimaryScreen.Bounds;
             var front=GetForegroundWindow();
             switch(c.type){

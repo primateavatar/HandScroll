@@ -25,6 +25,16 @@ Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings
 
 The screenshot gesture works in all hand settings when enabled. Keep both hands visible. Losing tracking cancels the selection. Protected windows and elevated processes can block capture or input. Tracking performance depends on lighting, camera position and CPU. Use a physical input device as a backup.
 
+## Draw on the screen
+
+Select **Draw** on the bottom-right panel. Aim with an L, pinch your thumb and index finger to paint, then open them to lift the brush. The ring previews the tip. While drawing, hand gestures only operate the canvas and its controls.
+
+Pinch and slide the thickness control from **2 to 32**. You can also drag it with a mouse. Choose lime, pink, cyan or white. The size and colour apply to the next stroke and are saved on this computer.
+
+Hold the end of a straight stroke still for about half a second to make an arrow. Keep moving to go back to freehand. Release a roughly circular loop to smooth it into a circle.
+
+Choose **Undo** for the last mark or hold an open palm still for 0.8 seconds to clear everything. **Fade 5s** makes marks temporary. **Done** clears the screen and restores mouse control. Ink stays in memory on the primary display and leaves documents unchanged.
+
 ## Build and verify
 
 Use a Windows x64 machine with PowerShell 7, .NET SDK, .NET Framework 4.8 targeting pack, Node 22+, Windows SDK, WebView2 Runtime and Inno Setup 6. Build dependencies require a network connection. The installed hand tracker runs locally using the bundled MediaPipe model. Camera frames, gestures and screenshots are never sent to Fingermouse servers. There is no microphone input or in-app login.
