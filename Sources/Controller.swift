@@ -411,7 +411,7 @@ final class Controller: ObservableObject {
             showShot?(.hidden)
             allowScreenshots()
             showShot?(.message(captureAllowed ? "Ready · Select the area again" :
-                "Allow Screen Recording for HandRiot (HandScroll), then try again",success:false))
+                "Allow Screen Recording for Fingermouse (HandScroll), then try again",success:false))
             return
         }
         shotTask = Task { @MainActor [weak self] in
@@ -420,7 +420,7 @@ final class Controller: ObservableObject {
                 let file = try await RegionCapture.take(rect,display:display,size:size)
                 outcome = .saved(file)
             } catch RegionCapture.Failure.permission {
-                outcome = .message("Allow Screen Recording for HandRiot (HandScroll)",success:false)
+                outcome = .message("Allow Screen Recording for Fingermouse (HandScroll)",success:false)
             } catch RegionCapture.Failure.storage {
                 outcome = .message("Couldn’t save to Pictures/HandScroll",success:false)
             } catch {

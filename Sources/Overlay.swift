@@ -93,7 +93,7 @@ struct CompactHUD:View {
         VStack(spacing:0) {
             if model.showMonitor { HandMonitor(model:model) }
             controls
-        }.accessibilityElement(children:.contain).accessibilityLabel("HandRiot " + model.status)
+        }.accessibilityElement(children:.contain).accessibilityLabel("Fingermouse " + model.status)
     }
     private var controls:some View {
         ZStack {

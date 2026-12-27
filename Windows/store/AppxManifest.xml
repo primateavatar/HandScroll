@@ -3,10 +3,10 @@
  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap rescap">
- <Identity Name="HandRiot.Preview" Publisher="CN=HandRiot Preview" Version="2.6.1.0" ProcessorArchitecture="x64"/>
+ <Identity Name="Fingermouse.Preview" Publisher="CN=Fingermouse Preview" Version="2.6.2.0" ProcessorArchitecture="x64"/>
  <Properties>
-  <DisplayName>HandRiot</DisplayName>
-  <PublisherDisplayName>HandRiot Preview</PublisherDisplayName>
+  <DisplayName>Fingermouse</DisplayName>
+  <PublisherDisplayName>Fingermouse Preview</PublisherDisplayName>
   <Logo>Assets\Logo50.png</Logo>
  </Properties>
  <Dependencies>
@@ -14,8 +14,8 @@
  </Dependencies>
  <Resources><Resource Language="en-us"/></Resources>
  <Applications>
-  <Application Id="HandRiot" Executable="HandRiot.exe" EntryPoint="Windows.FullTrustApplication">
-   <uap:VisualElements DisplayName="HandRiot" Description="Camera gesture control for your desktop" BackgroundColor="#d6ff48"
+  <Application Id="Fingermouse" Executable="HandRiot.exe" EntryPoint="Windows.FullTrustApplication">
+   <uap:VisualElements DisplayName="Fingermouse" Description="Camera gesture control for your desktop" BackgroundColor="#d6ff48"
     Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png"/>
   </Application>
  </Applications>

@@ -70,7 +70,7 @@ final class CursorHalo {
     private var previous: (CursorPhase,Int,Int,Bool)?
     init() {
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:72,height:72),styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
-        panel.title = "HandRiot marble"
+        panel.title = "Fingermouse marble"
         panel.backgroundColor = .clear; panel.isOpaque = false; panel.hasShadow = false
         panel.ignoresMouseEvents = true; panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false; panel.level = .popUpMenu

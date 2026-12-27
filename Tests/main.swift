@@ -859,7 +859,7 @@ func setupStep(camera:AVAuthorizationStatus = .authorized, asking:Bool = false, 
 let missingAX = setupStep(access:false)
 expect(missingAX == .accessibility && missingAX.button == "Allow mouse control",
        "A camera alone is insufficient for mouse control")
-expect(missingAX.detail.contains("HandRiot") && missingAX.detail.contains("HandScroll"),"Prompt identifies the exact Accessibility entry")
+expect(missingAX.detail.contains("Fingermouse") && missingAX.detail.contains("HandScroll"),"Prompt identifies the exact Accessibility entry")
 expect(setupStep(camera:.notDetermined,access:false,ready:false) == .requestCamera,"First launch starts at Camera")
 expect(setupStep(camera:.denied,access:false,ready:false) == .cameraSettings,"Denied Camera directs users to Settings")
 expect(setupStep(camera:.restricted) == .restricted,"Camera restrictions are explained")

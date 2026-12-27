@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle:"Settings…",action:#selector(toggle),keyEquivalent:",").target = self
         addSupportItems(to:menu)
-        menu.addItem(withTitle:"Quit HandRiot",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        menu.addItem(withTitle:"Quit Fingermouse",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         root.submenu = menu
         NSApp.mainMenu = bar
         item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         icon("circle.circle.fill","Starting")
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:418,height:540),
                         styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        panel.title = "HandRiot"
+        panel.title = "Fingermouse"
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
@@ -80,10 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func updates() { SupportPage.updates.open() }
     @objc private func pause() { model.togglePause() }
     private func icon(_ symbol:String, _ state:String) {
-        let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"HandRiot")
+        let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"Fingermouse")
         img?.isTemplate = true
         item.button?.image = img
-        item.button?.toolTip = "HandRiot • " + state
+        item.button?.toolTip = "Fingermouse • " + state
     }
     @objc private func toggle() {
         if model.calibrating { model.cancelCalibration() }

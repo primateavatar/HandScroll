@@ -1,6 +1,6 @@
-# HandRiot 2.5
+# Fingermouse 2.5.2
 
-Open **HandRiot**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
+Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
 On first use, follow the single action shown. Choose your hand and click **Calibrate** when prompted. Finishing the guide starts the mouse.
 
@@ -18,7 +18,7 @@ When the frame turns mint and says **Release both to save**, open both pinches i
 
 To cancel, lower a hand out of view before releasing. To try again, touch your pinches together. For zoom in Both mode, start with your pinches well apart.
 
-Under **Gestures → Two-hand screenshot**, choose **Allow screenshots** to set up macOS Screen Recording, or grant access on your first attempt. If macOS asks for a relaunch, reopen HandRiot. Repeat the gesture after granting access. **Open folder** shows your PNGs in **Pictures/HandScroll**. The gesture leaves the system screenshot shortcut and its save location unchanged.
+Under **Gestures → Two-hand screenshot**, choose **Allow screenshots** to set up macOS Screen Recording, or grant access on your first attempt. If macOS asks for a relaunch, reopen Fingermouse. Repeat the gesture after granting access. **Open folder** shows your PNGs in **Pictures/HandScroll**. The gesture leaves the system screenshot shortcut and its save location unchanged.
 
 ## Minimise the front window
 
@@ -38,7 +38,7 @@ The app checks nearby enabled buttons, checkboxes, pop-ups and links using macOS
 
 ## Fit the screen to your reach
 
-Open the menu bar icon or the lower-right settings button. Desktop input from HandRiot stops while Settings is open. Choose the hand you want to control the desktop. Left and Right save independent fits. Either accepts either hand. Both adds two-hand zoom and lock.
+Open the menu bar icon or the lower-right settings button. Desktop input from Fingermouse stops while Settings is open. Choose the hand you want to control the desktop. Left and Right save independent fits. Either accepts either hand. Both adds two-hand zoom and lock.
 
 Select **Calibrate** or **Recalibrate**. Rest your elbow and show a relaxed hand, then extend your thumb and index in an L above a loose fist. Hold it at your natural centre. The white dot follows the centre of your fist on a live mirrored view.
 
@@ -73,7 +73,7 @@ When one hand is selected, the other hand can still adjust these sliders. An unc
 | Right-click | Aim and touch thumb to index with your middle, ring and little fingers raised. Hold briefly to open the menu once. The optional thumb-to-middle tap still works if you keep your hand still. |
 | Scroll | Aim at the window, then raise index and middle fingers in a V. Move slowly for small steps. The page follows your hand. Flick up toward the bottom of the page or down toward the top. Return to an L or open your palm to brake. |
 | Minimise | Hold only your middle finger up for 0.48 seconds. Lower it to reset. |
-| Skydive | Focus a text field. Extend thumb and little finger and curl the other three for half a second. Face your palm either way. Lower the sign before repeating. HandRiot uses Skydive’s Start Voice or Stop Voice command when available and Control–Space to bring up the composer. The shortcut does not submit text or end the session. |
+| Skydive | Focus a text field. Extend thumb and little finger and curl the other three for half a second. Face your palm either way. Lower the sign before repeating. Fingermouse uses Skydive’s Start Voice or Stop Voice command when available and Control–Space to bring up the composer. The shortcut does not submit text or end the session. |
 | Switch desktops | Swipe an open palm horizontally, then return to the L to steer. Control and arrow shortcuts must be enabled and another desktop must be available. |
 | Zoom | In Both, pinch both hands at the same time with the hands well apart before starting a drag. Spread or close them. Zoom uses Command plus or minus in the focused app. Optional one-hand zoom uses a sideways middle pinch. |
 | Lock | In Both, hold two open palms still for a second. Lower and repeat to unlock. Lock is also available in Settings. |
@@ -82,6 +82,6 @@ Pointer smoothing responds to movement speed and direction. Small changes in fin
 
 ## Permissions
 
-Allow **HandRiot** (it may appear as **HandScroll**) in Camera and Accessibility. Use one copy of the app. The previous prototype was called HandScrollMouse. Quit that copy before starting this one. An existing numerical calibration is imported on first launch when available. If a permission points to an obsolete build, use Show app in Finder and reselect the installed app in Privacy & Security. HandRiot rechecks automatically.
+Allow **Fingermouse** (it may appear as **HandScroll**) in Camera and Accessibility. Use one copy of the app. The previous prototype was called HandScrollMouse. Quit that copy before starting this one. An existing numerical calibration is imported on first launch when available. If a permission points to an obsolete build, use Show app in Finder and reselect the installed app in Privacy & Security. Fingermouse rechecks automatically.
 
-Camera frames stay on your Mac. Calibration uses a temporary mirrored preview. The live monitor draws only hand joints. Settings and numerical calibration measurements persist locally. Accessibility enables pointer events, shortcuts, checking nearby controls for target assistance and minimising the focused window. The surfer gesture checks Skydive’s voice menu and whether its overlay is visible. Screenshots use ScreenCaptureKit to capture a still image of your selected region on release. HandRiot excludes its own overlay and the pointer, records no audio or video and never uploads the PNGs.
+Camera frames stay on your Mac. Calibration uses a temporary mirrored preview. The live monitor draws only hand joints. Settings and numerical calibration measurements persist locally. Accessibility enables pointer events, shortcuts, checking nearby controls for target assistance and minimising the focused window. The surfer gesture checks Skydive’s voice menu and whether its overlay is visible. Screenshots use ScreenCaptureKit to capture a still image of your selected region on release. Fingermouse excludes its own overlay and the pointer, records no audio or video and never uploads the PNGs.

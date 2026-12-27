@@ -22,12 +22,12 @@ namespace HandRiot {
         readonly bool smoke;
         bool active,allowCamera,shortcut,closing;
         string url=>OriginUrl+"index.html"+(smoke?"?smoke":"");
-        static string TestFile(string suffix)=>Path.Combine(Path.GetTempPath(),"HandRiot-check"+suffix);
+        static string TestFile(string suffix)=>Path.Combine(Path.GetTempPath(),"Fingermouse-check"+suffix);
         [STAThread] static int Main(string[] args) {
             bool test=args.Length==1&&args[0]=="--smoke";
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             using(var gate=new System.Threading.Mutex(true,"Local\\HandRiot"+(test?"Test":""),out var first)){
-                if(!first){if(!test)MessageBox.Show("HandRiot is running. Open the hand in the system tray.");return 1;}
+                if(!first){if(!test)MessageBox.Show("Fingermouse is running. Open the hand in the system tray.");return 1;}
                 using(var form=new Program(test))Application.Run(form);
             }
             return Environment.ExitCode;
@@ -35,7 +35,7 @@ namespace HandRiot {
         Program(bool test){
             smoke=test;
             desktop=new Desktop(this);
-            Text="HandRiot"; MaximizeBox=false; MinimizeBox=false;
+            Text="Fingermouse"; MaximizeBox=false; MinimizeBox=false;
             BackColor=Color.FromArgb(16,17,15); Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition=FormStartPosition.Manual;
             Controls.Add(view);
@@ -46,7 +46,7 @@ namespace HandRiot {
             menu.Items.Add("Send feedback…",null,(s,e)=>Support(false));
             menu.Items.Add("Check for updates…",null,(s,e)=>Support(true));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Quit HandRiot",null,(s,e)=>Close());
+            menu.Items.Add("Quit Fingermouse",null,(s,e)=>Close());
             tray=new NotifyIcon{Text=Text,Icon=Icon,ContextMenuStrip=menu,Visible=!test};
             tray.DoubleClick+=(s,e)=>Settings();
             guard.Tick+=(s,e)=>{
@@ -58,12 +58,12 @@ namespace HandRiot {
         }
         static string SupportURL(bool updates) {
             string version=typeof(Program).Assembly.GetName().Version.ToString(3);
-            return "https://handriot.vercel.app/support.html#"+(updates?"updates":"feedback")+"/win/"+version;
+            return "https://fingermouse.vercel.app/support.html#"+(updates?"updates":"feedback")+"/win/"+version;
         }
         void Support(bool updates) {
             if(smoke)return;
             try {Process.Start(new ProcessStartInfo(SupportURL(updates)){UseShellExecute=true});}
-            catch {MessageBox.Show("Open "+SupportURL(updates)+" in your browser.","HandRiot");}
+            catch {MessageBox.Show("Open "+SupportURL(updates)+" in your browser.","Fingermouse");}
         }
         void LayoutApp(bool hud){
             var a=Screen.PrimaryScreen.WorkingArea;
@@ -78,7 +78,7 @@ namespace HandRiot {
         void Error(string reason){
             Disarm();
             if(smoke){Environment.ExitCode=1;File.WriteAllText(TestFile(".txt"),reason);}
-            else MessageBox.Show("HandRiot couldn’t start. Check Microsoft Edge WebView2 Runtime and reopen the app. Report a problem at handriot.vercel.app/support.html.\n\n"+reason,"HandRiot");
+            else MessageBox.Show("Fingermouse couldn’t start. Check Microsoft Edge WebView2 Runtime and reopen the app. Report a problem at fingermouse.vercel.app/support.html.\n\n"+reason,"Fingermouse");
             Close();
         }
         async void Init(){

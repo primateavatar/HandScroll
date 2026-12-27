@@ -1,32 +1,32 @@
-# HandRiot
+# Fingermouse
 
-[![HandRiot — Gesture control for Mac and Windows](https://handriot.vercel.app/handriot.jpg)](https://handriot.vercel.app)
+[![Fingermouse — Gesture control for Mac and Windows](https://fingermouse.app/fingermouse.jpg)](https://fingermouse.app)
 
 **Give your mouse the finger.** Scroll with a peace sign. Capture a rectangle with two pinches. Minimise a window with one very specific finger. Works with [Skydive](https://openai.com/index/meet-skydive/).
 
 Aim with the centre of your fist, pinch to click, scroll the window under the pointer, or sweep an open palm to change desktops. Tracking runs locally. Neither app records camera footage or audio. The website handles sign-up separately. Both apps are open source under the MIT licence and can be built without an account.
 
-[Download for your computer](https://handriot.vercel.app/) · [Send feedback](https://handriot.vercel.app/support.html#feedback) · [Check for updates](https://handriot.vercel.app/support.html#updates)
+[Download for your computer](https://fingermouse.app/) · [Send feedback](https://fingermouse.app/support.html#feedback) · [Check for updates](https://fingermouse.app/support.html#updates)
 
-The official website asks you to accept the [terms](https://handriot.vercel.app/terms.html) and sign in before downloading. It counts verified browser deliveries separately from sign-ups. Neither desktop app reports installs or usage. Read the [privacy policy](https://handriot.vercel.app/privacy.html).
+The official website asks you to accept the [terms](https://fingermouse.app/terms.html) and sign in before downloading. It counts verified browser deliveries separately from sign-ups. Neither desktop app reports installs or usage. Read the [privacy policy](https://fingermouse.app/privacy.html).
 
 Use the question mark in Mac settings or the Windows tray menu to send feedback or check your version. Feedback opens an email draft for you to review. Updates are manual. Quit before installing a replacement.
 
 ## Windows 11 x64 beta
 
-[Download for Windows](https://handriot.vercel.app/#windows) · [Setup, gesture guide and build instructions](Windows/README.md)
+[Download for Windows](https://fingermouse.app/#windows) · [Setup, gesture guide and build instructions](Windows/README.md)
 
-The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in HandRiot.
+The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in Fingermouse.
 
-This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `HandRiot-2.6.1-Windows-x64.exe` is `f8b5a4431ae846b68714946223e430ca714228b04e9a2f5ddd4d952be4d4b704`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52103405685)
+This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.6.2-Windows-x64.exe` is `536620287631da02f3acd1db460fe5d415030ed4b4b5d1c698ec71e6ccd22b2d`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52109012925)
 
 ## macOS 14 and later
 
-[Download for Mac](https://handriot.vercel.app/#mac) · [Mac gestures](Documentation/Gestures.md)
+[Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `HandRiot-2.5.1-macOS.zip` is `e258674bc2fb96bea9f8fd3763686b1fec39404c938f294da8db928ad520dd0a`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.5.2-macOS.zip` is `3390dd8f5ca2e68587f6706d486e0498d239acab1d0be0f84690c783a5076d1d`.
 
-HandRiot 2.5 is the new name for HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
+Fingermouse was previously called HandRiot and HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
 
 Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one installed copy in Applications. Close earlier HandScroll builds before launching. Allow Camera and Accessibility, select your hand and follow the calibration guide. Later launches use your saved fit automatically.
 
