@@ -79,6 +79,7 @@ namespace HandRiot {
         readonly Color[] palette={Color.FromArgb(206,255,57),Color.FromArgb(255,67,136),Color.FromArgb(43,234,255),Color.White};
         readonly Form hud;
         readonly List<Stroke> strokes=new List<Stroke>();
+        readonly List<Stroke> erased=new List<Stroke>();
         readonly Stopwatch clock=Stopwatch.StartNew();
         readonly Timer timer=new Timer{Interval=40};
         Stroke current;
@@ -114,7 +115,7 @@ namespace HandRiot {
         }
         void Finish(bool keep){
             if(current!=null&&(keep||(current.tool==null&&current.points.Count>1))){
-                current.end=clock.ElapsedMilliseconds;strokes.Add(current);dirty=true;
+                erased.Clear();current.end=clock.ElapsedMilliseconds;strokes.Add(current);dirty=true;
                 if(strokes.Count>100)strokes.RemoveAt(0);
             }
             current=null;
@@ -152,8 +153,18 @@ namespace HandRiot {
                     }
                     Finish(true);break;
                 case "inkLost":Finish(false);tip=null;break;
-                case "inkUndo":if(strokes.Count>0)strokes.RemoveAt(strokes.Count-1);dirty=true;break;
-                case "inkClear":strokes.Clear();current=null;dirty=true;break;
+                case "inkUndo":
+                    if(strokes.Count>0)strokes.RemoveAt(strokes.Count-1);
+                    else if(erased.Count>0){
+                        foreach(var stroke in erased)stroke.end=clock.ElapsedMilliseconds;
+                        strokes.AddRange(erased);erased.Clear();
+                    }
+                    dirty=true;break;
+                case "inkClear":
+                    if(strokes.Count>0){
+                        erased.Clear();erased.AddRange(strokes);strokes.Clear();
+                    }
+                    current=null;dirty=true;break;
                 default:return;
             }
             Render();

@@ -20,3 +20,6 @@ footer{flex-wrap:wrap}footer button{font-size:12px;padding:4px 6px;color:#d5c1ff
 #ink [data-mode]{flex:1;display:grid;place-items:center;border-radius:11px}
 #ink [data-mode][aria-pressed=true]{background:var(--ink);color:#0e1210}
 #modes svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#ink #clear[data-scrub=start]{box-shadow:inset 0 0 0 2px #71efd7}
+#ink #clear[data-scrub=return]{background:#296454;color:white}
+#ink #clear[data-scrub=done]{background:#71efd7;color:#0e1210}

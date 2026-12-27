@@ -39,7 +39,7 @@ Select **Draw** on the bottom-right panel. Aim with an L. Pinch to start a mark 
 
 Pinch and slide the thickness control from **2 to 32**. You can also drag it with a mouse. Choose lime, pink, cyan or white. The size and colour apply to the next mark and are saved on this computer.
 
-Choose **Undo** for the last mark. To clear everything, scrub an open palm sideways three times in one quick motion, such as left, right, left. A single sweep still changes desktops when enabled. **Fade 5s** makes marks temporary. **Done** clears the screen and closes the tools. Ink stays in memory on the primary display and leaves documents unchanged.
+Wave either open hand left, right, left from the wrist. **Clear** lights up during the wave and shows a checkmark when the marks disappear. **Undo** restores them until you draw again or choose **Done**. Otherwise **Undo** removes one mark. A single sweep still changes desktops when enabled. **Fade 5s** makes marks temporary. **Done** clears the screen and closes the tools. Ink stays in memory on the primary display and leaves documents unchanged.
 
 ## Build and verify
 

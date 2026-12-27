@@ -184,15 +184,15 @@ export class Controller {
         opt.cameraAspect=cam
         hint=draw.frame(hands,t,opt,display,project)
         if(draw.line||draw.control){
+          if(draw.palm.prev||draw.palm.progress)draw.palm.reset()
           this.resetAction()
           return hint
         }
       }
-      const eligible=hands.filter(v=>[v.side,'both','either'].includes(opt.hand))
-      if(eligible.length>1||this.drag||this.tap||h&&(h.aim||h.pinch||h.menu||h.peace||h.shaka||h.bird)){
-        draw.palm.prev=draw.palm.pending=null
+      if(this.drag||this.tap){
+        draw.palm.reset()
       }else{
-        const action=draw.palm.step(h,t,cam,opt.swipe)
+        const action=draw.palm.step(hands,t,cam,opt.swipe,opt.hand)
         if(action){
           this.resetAction();this.emit(action)
           return action==='inkClear'?'Cleared':'Switch desktop'

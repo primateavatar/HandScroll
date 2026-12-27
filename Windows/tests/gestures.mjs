@@ -232,3 +232,54 @@ test('A held straight stroke snaps to an arrow and a round loop to a circle',()=
   assert.equal(circle.result().text,'circle')
   assert(Math.abs(circle.result().w-77.5)<1)
 })
+
+function waveHand(angle=0,side='left',aspect=1){
+  // Project one open hand pivoting at its wrist into camera coordinates.
+  const point=(x,y)=>({x:.5-(x*Math.cos(angle)-y*Math.sin(angle))/aspect,y:.68-x*Math.sin(angle)-y*Math.cos(angle)})
+  const j=Array.from({length:21},()=>point(0,0))
+  j[4]=point(-.14,.18)
+  for(let i=0;i<4;i++){
+    const x=.046*i-.069
+    ;[.16,.245,.28,.316].forEach((y,k)=>j[5+4*i+k]=point(x,y))
+  }
+  return readHand(j,side==='left'?'Right':'Left',aspect)
+}
+const sweep=[-1,-.5,0,.5,1,.5,0,-.5,-1,-.5,0,.5,1]
+test('Wrist-only wave clears once with either hand and shows progress',()=>{
+  for(const side of ['left','right']){
+    const {run,draw,names}=drawReplay(),progress=[]
+    sweep.forEach((v,i)=>{
+      run(40*i,waveHand(.155*v,side))
+      progress.push(draw.palm.progress)
+    })
+    assert.deepEqual(names().filter(n=>n!=='inkLost'),['inkClear'])
+    assert(progress.some(p=>p>0&&p<1))
+    assert.equal(progress.at(-1),1)
+    run(1400)
+    assert.equal(draw.palm.progress,0)
+  }
+})
+test('Scrub tolerates dropped frames, a second hand, and a diagonal or rapid shake',()=>{
+  for(const kind of ['gap','other','diagonal','fast']){
+    const {run,names}=drawReplay()
+    sweep.forEach((v,i)=>{
+      if(kind==='gap'&&[1,5,6].includes(i))return run(i*65)
+      const hand=kind==='diagonal'?pose(.5+.031*v,.5+.04*v,'spread'):
+        kind==='fast'?pose(.5+.13*(i%2?1:-1),.5,'spread'):waveHand(.17*v)
+      const other=kind==='other'?[{...pose(.85,.7,'rest'),side:'right'}]:[]
+      run(i*65,...other,hand)
+    })
+    assert.deepEqual(names().filter(n=>n!=='inkLost'),['inkClear'],kind)
+  }
+})
+test('Tremor, a peace sign, old motion and a single return cannot scrub',()=>{
+  for(const kind of ['noise','scroll','gap','return']){
+    const {run,names}=drawReplay()
+    sweep.forEach((v,i)=>{
+      const p=kind==='scroll'?pose(.5+.09*v,.5,'peace'):waveHand((kind==='noise'?.03:.17)*v)
+      if(kind==='return'&&i>8)return
+      run(45*i+(kind==='gap'&&i>6?500:0),p)
+    })
+    assert(!names().includes('inkClear'),kind)
+  }
+})
