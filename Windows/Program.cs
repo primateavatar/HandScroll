@@ -42,6 +42,10 @@ namespace HandRiot {
             var menu=new ContextMenuStrip();
             menu.Items.Add("Settings",null,(s,e)=>Settings());
             menu.Items.Add("Pause / resume",null,(s,e)=>Toggle());
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Send feedback…",null,(s,e)=>Support(false));
+            menu.Items.Add("Check for updates…",null,(s,e)=>Support(true));
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit HandRiot",null,(s,e)=>Close());
             tray=new NotifyIcon{Text=Text,Icon=Icon,ContextMenuStrip=menu,Visible=!test};
             tray.DoubleClick+=(s,e)=>Settings();
@@ -51,6 +55,15 @@ namespace HandRiot {
             Shown+=(s,e)=>Init();
             Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized){Disarm();Tell("stop");}};
             LayoutApp(false);
+        }
+        static string SupportURL(bool updates) {
+            string version=typeof(Program).Assembly.GetName().Version.ToString(3);
+            return "https://handriot.vercel.app/support.html#"+(updates?"updates":"feedback")+"/win/"+version;
+        }
+        void Support(bool updates) {
+            if(smoke)return;
+            try {Process.Start(new ProcessStartInfo(SupportURL(updates)){UseShellExecute=true});}
+            catch {MessageBox.Show("Open "+SupportURL(updates)+" in your browser.","HandRiot");}
         }
         void LayoutApp(bool hud){
             var a=Screen.PrimaryScreen.WorkingArea;
@@ -65,7 +78,7 @@ namespace HandRiot {
         void Error(string reason){
             Disarm();
             if(smoke){Environment.ExitCode=1;File.WriteAllText(TestFile(".txt"),reason);}
-            else MessageBox.Show("HandRiot couldn’t start. Check Microsoft Edge WebView2 Runtime and reopen the app.\n\n"+reason,"HandRiot");
+            else MessageBox.Show("HandRiot couldn’t start. Check Microsoft Edge WebView2 Runtime and reopen the app. Report a problem at handriot.vercel.app/support.html.\n\n"+reason,"HandRiot");
             Close();
         }
         async void Init(){
@@ -136,6 +149,7 @@ namespace HandRiot {
                     }
                     if(c.type=="start"){LayoutApp(true);Tell("started");}
                     if(c.type=="passed"){
+                        if(!SupportURL(false).Contains("#feedback/win/")||!SupportURL(true).Contains("#updates/win/"))throw new InvalidOperationException("Support routes");
                         File.WriteAllText(TestFile(".txt"),"PASS - installed UI, offline model, video inference, four-corner calibration, HUD and pause");
                         Close();
                     }
@@ -143,6 +157,8 @@ namespace HandRiot {
                 }
                 switch(c.type){
                     case "ready": Tell("config");return;
+                    case "feedback": Support(false);return;
+                    case "updates": Support(true);return;
                     case "settings": Settings();return;
                     case "allow": allowCamera=true;Tell("allowed");return;
                     case "stop": Disarm();allowCamera=false;LayoutApp(false);return;

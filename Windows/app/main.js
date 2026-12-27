@@ -158,6 +158,8 @@ async function activate(){
 }
 $('#start').onclick=()=>active==='calibrating'?stop():active==='ready'?start():requestCamera(false)
 $('#again').onclick=()=>requestCamera(true)
+$('#feedbackLink').onclick=()=>send('feedback')
+$('#updateLink').onclick=()=>send('updates')
 $('#quit').onclick=()=>send('quit')
 $('#pause').onclick=()=>active==='live'?pause():start()
 $('#settings').onclick=()=>send('settings')
@@ -181,6 +183,7 @@ bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registere
 $('#start').disabled=false
 // Smoke runs in an isolated profile. The native host refuses all camera and input requests.
 async function checkCalibration(){
+  if(!$('#feedbackLink').onclick||!$('#updateLink').onclick)throw Error('Missing feedback or update actions')
   const input=document.createElement('canvas');input.width=640;input.height=480
   const g=input.getContext('2d')
   g.fillRect(0,0,640,480)
