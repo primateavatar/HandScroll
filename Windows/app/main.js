@@ -26,7 +26,7 @@ function hand(key){
   for(const b of document.querySelectorAll('[data-hand]'))b.setAttribute('aria-pressed',b.dataset.hand===key)
   const ok=goodFit(fits[key])
   if(ok)o.fit=fits[key]
-  $('#start').textContent=ok?'Start HandRiot':'Set up camera'
+  $('#start').textContent=ok?'Start Fingermouse':'Set up camera'
   $('#again').hidden=!ok
   $('#info').textContent=ok?'Your reach is saved. Start to control your primary screen.':'Choose your hand. We’ll map four comfortable corners to your screen.'
   save()
@@ -80,7 +80,7 @@ function sample(h,t){
   $('#error').textContent='';$('#corner').textContent='Ready to go'
   $('#step').textContent='REACH SAVED'
   $('#cal p:nth-of-type(2)').textContent='Click Start to control your desktop. '+$('#key').textContent+'.'
-  $('#start').textContent='Start HandRiot'
+  $('#start').textContent='Start Fingermouse'
   return 'Calibrated'
 }
 async function loadModel(){
@@ -154,7 +154,7 @@ async function activate(){
       active='calibrating';$('#intro').hidden=true;$('#cal').hidden=false;$('#start').textContent='Cancel';step()
     }else start()
     processFrame(id)
-  }catch(e){if(id===session)stop(model?'Camera unavailable. Check Windows camera access for desktop apps and close other camera apps.':'Local model failed to load. Reinstall HandRiot.')}
+  }catch(e){if(id===session)stop(model?'Camera unavailable. Check Windows camera access for desktop apps and close other camera apps.':'Local model failed to load. Reinstall Fingermouse.')}
 }
 $('#start').onclick=()=>active==='calibrating'?stop():active==='ready'?start():requestCamera(false)
 $('#again').onclick=()=>requestCamera(true)

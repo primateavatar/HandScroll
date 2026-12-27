@@ -1,12 +1,12 @@
-# HandRiot for Windows 11 x64
+# Fingermouse for Windows 11 x64
 
-[Download for Windows](https://handriot.vercel.app/#windows) · [Send feedback](https://handriot.vercel.app/support.html#feedback/win) · [Check for updates](https://handriot.vercel.app/support.html#updates/win)
+[Download for Windows](https://fingermouse.vercel.app/#windows) · [Send feedback](https://fingermouse.vercel.app/support.html#feedback/win) · [Check for updates](https://fingermouse.vercel.app/support.html#updates/win)
 
-HandRiot uses your webcam to control the primary display. The beta targets Windows 11 x64 with the Microsoft Edge WebView2 Runtime. This direct installer is unsigned and Windows may flag or block it. Keep Windows security protections enabled. The Mac build uses a separate installer.
+Fingermouse uses your webcam to control the primary display. The beta targets Windows 11 x64 with the Microsoft Edge WebView2 Runtime. This direct installer is unsigned and Windows may flag or block it. Keep Windows security protections enabled. The Mac build uses a separate installer.
 
 ## Start
 
-Run the installer under your own Windows account. Open HandRiot from Start. Choose Left, Right, Either or Both. Select **Set up camera**. Windows must allow desktop apps to access your camera. Make an L with your thumb and index finger and curl the others in. Move the centre of your fist to four comfortable corners, holding still at each one. Select **Start HandRiot**. Each hand setting remembers its own calibration.
+Run the installer under your own Windows account. Open Fingermouse from Start. Choose Left, Right, Either or Both. Select **Set up camera**. Windows must allow desktop apps to access your camera. Make an L with your thumb and index finger and curl the others in. Move the centre of your fist to four comfortable corners, holding still at each one. Select **Start Fingermouse**. Each hand setting remembers its own calibration.
 
 Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings stops tracking and releases the camera. The tray offers Pause, Settings, Send feedback, Check for updates and Quit. Updates are manual. Quit the app before running a new installer. If another program already owns the hotkey, use the panel or tray. Windows Settings → Apps → Installed apps removes the app. Local preferences are under the current user's Local AppData folder in HandRiot.
 
@@ -27,7 +27,7 @@ The screenshot gesture works in all hand settings when enabled. Keep both hands 
 
 ## Build and verify
 
-Use a Windows x64 machine with PowerShell 7, .NET SDK, .NET Framework 4.8 targeting pack, Node 22+, Windows SDK, WebView2 Runtime and Inno Setup 6. Build dependencies require a network connection. The installed hand tracker runs locally using the bundled MediaPipe model. Camera frames, gestures and screenshots are never sent to HandRiot servers. There is no microphone input or in-app login.
+Use a Windows x64 machine with PowerShell 7, .NET SDK, .NET Framework 4.8 targeting pack, Node 22+, Windows SDK, WebView2 Runtime and Inno Setup 6. Build dependencies require a network connection. The installed hand tracker runs locally using the bundled MediaPipe model. Camera frames, gestures and screenshots are never sent to Fingermouse servers. There is no microphone input or in-app login.
 
 ~~~powershell
 cd Windows

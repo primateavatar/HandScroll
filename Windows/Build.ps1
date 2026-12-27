@@ -8,7 +8,7 @@ if(!(Test-Path 'stage/app/vendor/hand_landmarker.task')){throw 'Run prepare.ps1 
 dotnet build HandRiot.csproj -c Release -o dist --nologo
 New-Item -Type Directory -Force out | Out-Null
 # Avoid mixing a previous preflight package with an official one.
-Remove-Item out/HandRiot-2.6.1-*-x64.msix -ErrorAction SilentlyContinue
+Remove-Item out/Fingermouse-2.6.2-*-x64.msix -ErrorAction SilentlyContinue
 Copy-Item dist/HandRiot.exe*,dist/Microsoft.Web.WebView2.Core.dll,dist/Microsoft.Web.WebView2.WinForms.dll stage/
 $wv="$HOME/.nuget/packages/microsoft.web.webview2/1.0.3537.50"
 $loader=Get-ChildItem $wv -Recurse -Filter WebView2Loader.dll | Where-Object FullName -Match 'x64' | Select-Object -First 1
@@ -24,13 +24,13 @@ Move-Item -Force stage/app/vendor/vision_bundle.mjs stage/app/vendor/vision_bund
 (Get-Content stage/app/main.js -Raw).Replace('.mjs','.js') | Set-Content stage/app/main.js -Encoding utf8
 if(Test-Path stage/AppxManifest.xml){Remove-Item stage/AppxManifest.xml}
 & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Qp Setup.iss
-$exe=(Get-Item 'out/HandRiot-2.6.1-Windows-x64.exe').FullName
-$install=Join-Path $env:TEMP ("HandRiot-"+[guid]::NewGuid().ToString('N'))
+$exe=(Get-Item 'out/Fingermouse-2.6.2-Windows-x64.exe').FullName
+$install=Join-Path $env:TEMP ("Fingermouse-"+[guid]::NewGuid().ToString('N'))
 $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$install"" /NOICONS" -PassThru -Wait
 if($p.ExitCode -ne 0){throw "Installation failed $($p.ExitCode)"}
 if((Get-FileHash "$install/HandRiot.exe").Hash -ne (Get-FileHash stage/HandRiot.exe).Hash){throw 'Installed executable mismatch'}
 Write-Host "Installer verified"
-$log="$env:TEMP/HandRiot-check.txt"
+$log="$env:TEMP/Fingermouse-check.txt"
 Remove-Item $log -ErrorAction SilentlyContinue
 $p=Start-Process "$install/HandRiot.exe" -ArgumentList '--smoke' -PassThru
 if(!$p.WaitForExit(80000)){
@@ -39,10 +39,10 @@ if(!$p.WaitForExit(80000)){
 }
 if(Test-Path $log){Get-Content $log}
 if($p.ExitCode -ne 0 -or !(Test-Path $log) -or (Get-Content -Raw $log) -notmatch '^PASS'){
-    Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-4)} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object Message -match 'HandRiot' | Select-Object -ExpandProperty Message
+    Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-4)} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object Message -match 'Fingermouse' | Select-Object -ExpandProperty Message
     throw "App smoke failed $($p.ExitCode)"
 }
-Copy-Item "$env:TEMP/HandRiot-check.png" out/Setup.png
+Copy-Item "$env:TEMP/Fingermouse-check.png" out/Setup.png
 $image=[Drawing.Image]::FromFile("$PSScriptRoot/out/Setup.png")
 try {
     Write-Host "Store screenshot $($image.Width) x $($image.Height)"
@@ -55,7 +55,7 @@ if($p.ExitCode -ne 0 -or (Test-Path "$install/HandRiot.exe")){throw "Uninstall f
 [xml]$manifest=Get-Content store/AppxManifest.xml -Raw
 $kind='Preflight'
 if($Identity -or $Publisher -or $PublisherName){
-    if(!$Identity -or !$Publisher -or !$PublisherName -or $Identity -eq 'HandRiot.Preview'){throw 'Supply the three Partner Center identity fields'}
+    if(!$Identity -or !$Publisher -or !$PublisherName -or $Identity -eq 'Fingermouse.Preview'){throw 'Supply the three Partner Center identity fields'}
     $manifest.Package.Identity.SetAttribute('Name',$Identity)
     $manifest.Package.Identity.SetAttribute('Publisher',$Publisher)
     $manifest.Package.Properties.PublisherDisplayName=$PublisherName
@@ -63,7 +63,7 @@ if($Identity -or $Publisher -or $PublisherName){
 }
 $manifest.Save("$PSScriptRoot/stage/AppxManifest.xml")
 $makeappx=(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Sort-Object FullName | Select-Object -Last 1).FullName
-$msix="out/HandRiot-2.6.1-$kind-x64.msix"
+$msix="out/Fingermouse-2.6.2-$kind-x64.msix"
 & $makeappx pack /d stage /p $msix /o
 & $makeappx unpack /p $msix /d "$install-check" /o
 foreach($item in Get-ChildItem stage -File -Recurse){
