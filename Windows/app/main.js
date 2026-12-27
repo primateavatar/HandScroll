@@ -3,9 +3,11 @@ const $=s=>document.querySelector(s), video=$('video'), canvas=$('canvas'), ctx=
 const bridge=window.chrome.webview
 function send(type,data={}) {bridge.postMessage({type,...(typeof data==='number'?{delta:data}:data)})}
 const c=new Controller(send), o=c.settings, controls=['speed','scroll','shots','swipe','minimise','voice']
+const testing=location.search==='?smoke'
 let settings={},fits={},active='idle',session=0,model,stream,cal,toast=0,shortcut=false
-try {settings=JSON.parse(localStorage.getItem('options'))||{};fits=JSON.parse(localStorage.getItem('reach'))||{}}catch{}
+if(!testing)try {settings=JSON.parse(localStorage.getItem('options'))||{};fits=JSON.parse(localStorage.getItem('reach'))||{}}catch{}
 function save(){
+  if(testing)return
   try {
     localStorage.setItem('options',JSON.stringify(Object.fromEntries(['hand',...controls].map(k=>[k,o[k]]))))
     localStorage.setItem('reach',JSON.stringify(fits))
@@ -19,6 +21,7 @@ for(const k of controls){
   read();el.oninput=()=>{read();save()}
 }
 function hand(key){
+  if(active==='request')return
   o.hand=key
   for(const b of document.querySelectorAll('[data-hand]'))b.setAttribute('aria-pressed',b.dataset.hand===key)
   const ok=goodFit(fits[key])
@@ -160,6 +163,7 @@ $('#pause').onclick=()=>active==='live'?pause():start()
 $('#settings').onclick=()=>send('settings')
 $('details').ontoggle=()=>{if($('details').open)$('details').scrollIntoView({block:'end'})}
 bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registered}})=>{
+  if(testing&&type==='check-calibration')checkCalibration().catch(e=>send('failure',{text:String(e)}))
   if(type==='config'){
     shortcut=registered;o.aspect=aspect
     if(!shortcut)$('#key').textContent='Pause from the system tray'
@@ -175,7 +179,32 @@ bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registere
   if(type==='resume'&&active==='paused')start()
 })
 $('#start').disabled=false
-if(location.search==='?smoke'){
+// Smoke runs in an isolated profile. The native host refuses all camera and input requests.
+async function checkCalibration(){
+  const input=document.createElement('canvas');input.width=640;input.height=480
+  const g=input.getContext('2d')
+  g.fillRect(0,0,640,480)
+  stream=input.captureStream(20);video.srcObject=stream
+  const draw=setInterval(()=>g.fillRect(0,0,640,480),50)
+  await video.play()
+  const detected=model.detectForVideo(video,performance.now())
+  if(detected.landmarks.length)throw Error('Unexpected hand in synthetic video')
+  active='calibrating';cal={corners:[],noise:0,samples:[]};step()
+  let time=100
+  for(const [x,y] of [[.28,.29],[.72,.25],[.74,.75],[.29,.71]]){
+    for(let i=0;i<9&&cal;i++)sample({aim:true,palm:{x,y}},time+=90)
+  }
+  if(active!=='ready'||!goodFit(fits[o.hand]))throw Error('Calibration failed')
+  start()
+  for(let i=0;i<50&&active!=='live';i++)await new Promise(resolve=>setTimeout(resolve,100))
+  if(active!=='live'||!document.body.classList.contains('hud'))throw Error('HUD not started')
+  if($('#settings').getBoundingClientRect().bottom>innerHeight+1)throw Error('HUD clipped')
+  pause()
+  if(active!=='paused'||stream.getVideoTracks()[0].enabled)throw Error('Pause failed')
+  clearInterval(draw);stream.getTracks().forEach(t=>t.stop())
+  send('passed')
+}
+if(testing){
   try{
     await loadModel()
     const input=document.createElement('canvas');input.width=320;input.height=240
@@ -183,6 +212,6 @@ if(location.search==='?smoke'){
     const result=model.detectForVideo(input,performance.now())
     if(!Array.isArray(result.landmarks)||result.landmarks.length)throw Error('Unexpected blank frame result')
     await document.fonts.ready
-    setTimeout(()=>send('passed'),450)
+    setTimeout(()=>send('check-setup'),450)
   }catch(e){send('failure',{text:String(e)+' '+e.stack})}
 }else send('ready')

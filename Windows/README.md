@@ -1,0 +1,48 @@
+# HandRiot for Windows 11 x64
+
+[Get the free Windows beta](https://handriot.vercel.app/#windows) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
+
+HandRiot uses your webcam to control the primary display. The beta targets Windows 11 x64 with the Microsoft Edge WebView2 Runtime. This direct installer is unsigned and Windows may flag or block it. Keep Windows security protections enabled. The Mac build uses a separate installer.
+
+## Start
+
+Run the installer under your own Windows account. Open HandRiot from Start. Choose Left, Right, Either or Both. Select **Set up camera**. Windows must allow desktop apps to access your camera. Make an L with your thumb and index finger and curl the others in. Move the centre of your fist to four comfortable corners, holding still at each one. Select **Start HandRiot**. Each hand setting remembers its own calibration.
+
+Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings stops tracking and releases the camera. The system tray also has Pause, Settings and Quit. If another program already owns the hotkey, use the panel or tray. Windows Settings → Apps → Installed apps removes the app. Local preferences are under the current user's Local AppData folder in HandRiot.
+
+| Gesture | Action |
+| --- | --- |
+| Make an L and steer with your fist | Aim |
+| Pinch and release, or repeat quickly | Click or double-click |
+| Hold a pinch and move | Drag |
+| Raise the other three fingers while pinched | Right-click |
+| Move a peace sign vertically | Scroll, flick and relax for momentum |
+| Sweep an open hand | Switch existing virtual desktops |
+| Raise the middle finger for half a second | Minimise the foreground window |
+| Touch both pinches, spread them apart, open both | Save the selected region to Pictures / HandRiot |
+| In Both mode, pinch far apart and vary the distance | Zoom in apps supporting Ctrl + plus or minus |
+| Extend thumb and little finger | Send Ctrl + Alt + S if enabled. Assign that shortcut in Skydive first. |
+
+The screenshot gesture works in all hand settings when enabled. Keep both hands visible. Losing tracking cancels the selection. Protected windows and elevated processes can block capture or input. Tracking performance depends on lighting, camera position and CPU. Use a physical input device as a backup.
+
+## Build and verify
+
+Use a Windows x64 machine with PowerShell 7, .NET SDK, .NET Framework 4.8 targeting pack, Node 22+, Windows SDK, WebView2 Runtime and Inno Setup 6. Build dependencies require a network connection. The installed hand tracker runs locally using the bundled MediaPipe model. Camera frames, gestures and screenshots are never sent to HandRiot servers. There is no microphone input or in-app login.
+
+~~~powershell
+cd Windows
+./prepare.ps1
+./Build.ps1
+~~~
+
+The Windows workflow installs and removes the generated installer, runs the installed UI with synthetic video in a separate test profile with desktop control disabled, checks gesture logic and verifies unpacked MSIX files. This does not test physical webcams, actual desktop input or Store certification. Run the gesture suite alone with `node --test tests/gestures.mjs`.
+
+## Microsoft Store
+
+[Listing and certification notes](store/Listing.md). A build without all three identity values creates a preflight MSIX for structural checks only. Do not distribute or submit that package. Once the name is reserved in Partner Center, use the exact assigned values for Package/Identity/Name, Package/Identity/Publisher and Package/Properties/PublisherDisplayName.
+
+~~~powershell
+./Build.ps1 -Identity $env:STORE_IDENTITY -Publisher $env:STORE_PUBLISHER -PublisherName $env:STORE_PUBLISHER_NAME
+~~~
+
+The same three repository variables configure the Windows workflow. Inspect the Store MSIX, test on a Windows PC, run the Windows App Certification Kit and upload the Store package through Partner Center. Keep the fourth version component at zero and increment the third component for each Store update.

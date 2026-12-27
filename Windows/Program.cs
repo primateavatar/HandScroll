@@ -12,7 +12,7 @@ namespace HandRiot {
     sealed class Program: Form {
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
-        const string Site="https://app.handriot.example/";
+        const string OriginUrl="https://app.handriot.example/";
         readonly WebView2 view=new WebView2 {Dock=DockStyle.Fill};
         readonly JavaScriptSerializer json=new JavaScriptSerializer{ MaxJsonLength=4096 };
         readonly Timer guard=new Timer{ Interval=160 };
@@ -21,7 +21,7 @@ namespace HandRiot {
         readonly NotifyIcon tray;
         readonly bool smoke;
         bool active,allowCamera,shortcut,closing;
-        string url=>Site+"index.html"+(smoke?"?smoke":"");
+        string url=>OriginUrl+"index.html"+(smoke?"?smoke":"");
         static string TestFile(string suffix)=>Path.Combine(Path.GetTempPath(),"HandRiot-check"+suffix);
         [STAThread] static int Main(string[] args) {
             bool test=args.Length==1&&args[0]=="--smoke";
@@ -83,7 +83,7 @@ namespace HandRiot {
                 web.NewWindowRequested+=(s,e)=>e.Handled=true;
                 web.DownloadStarting+=(s,e)=>e.Cancel=true;
                 web.PermissionRequested+=(s,e)=>{
-                    bool ok=!smoke&&allowCamera&&e.Uri.StartsWith(Site,StringComparison.Ordinal)&&e.PermissionKind==CoreWebView2PermissionKind.Camera;
+                    bool ok=!smoke&&allowCamera&&e.Uri.StartsWith(OriginUrl,StringComparison.Ordinal)&&e.PermissionKind==CoreWebView2PermissionKind.Camera;
                     e.SavesInProfile=false;
                     e.State=ok?CoreWebView2PermissionState.Allow:CoreWebView2PermissionState.Deny;
                 };
@@ -119,10 +119,14 @@ namespace HandRiot {
                 if(c==null)return;
                 if(smoke){
                     if(c.type=="failure"){Error(c.text);return;}
-                    if(c.type=="passed"){
+                    if(c.type=="check-setup"){
                         using(var file=File.Create(TestFile(".png")))
                             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
-                        File.WriteAllText(TestFile(".txt"),"PASS - UI, offline hand model and inference");
+                        Tell("check-calibration");
+                    }
+                    if(c.type=="start"){LayoutApp(true);Tell("started");}
+                    if(c.type=="passed"){
+                        File.WriteAllText(TestFile(".txt"),"PASS - installed UI, offline model, video inference, four-corner calibration, HUD and pause");
                         Close();
                     }
                     return;

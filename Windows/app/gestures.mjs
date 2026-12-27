@@ -142,7 +142,7 @@ export class Controller {
       }
       return 'Zoom'
     }
-    if(this.drag||hands.length!==2||!hands.every(h=>h.gap<.42&&!h.spread&&!h.peace&&!h.shaka&&!h.bird))return
+    if(this.drag||hands.length!==2||!hands.every(h=>h.reach&&h.gap<.42&&!h.spread&&!h.peace&&!h.shaka&&!h.bird))return
     const [a,b]=[...hands].sort((a,b)=>a.palm.x-b.palm.x)
     const size=(a.scale+b.scale)/2,distance=dist(a.grip,b.grip,cam),near=limit(.49*size,.04,.094)
     if(dist(a.palm,b.palm,cam)<size*.43 || Math.min(a.scale,b.scale)<.48*Math.max(a.scale,b.scale))return
@@ -178,7 +178,7 @@ export class Controller {
     if(two)return two
     const h=choose(hands,opt.hand,this.prior)
     if(!h){
-      this.hold=null;this.pan=null
+      this.hold=null;this.pan=null;this.velocity=0;this.scroll=null
       if(t-this.seen>135){this.resetAction();this.cursor=null;this.prior=null;this.latched=null}
       return 'Show your hand'
     }
@@ -189,6 +189,7 @@ export class Controller {
     const pose=h.menu?'right':h.bird&&opt.minimise?'minimise':h.shaka&&opt.voice?'voice':null
     if(!pose){this.hold=null;if(!h.pinch&&!h.spread)this.latched=null}
     if(pose==='right'){
+      this.pan=null
       if(this.drag)this.emit('up')
       this.drag=false;this.tap=null;this.velocity=0;this.scroll=null
       return this.once('right',t,95)

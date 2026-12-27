@@ -20,6 +20,10 @@ jobs:
       - name: Run gesture tests and package the desktop app
         if: hashFiles('Windows/Build.ps1') != ''
         shell: pwsh
+        env:
+          STORE_IDENTITY: ${{ vars.STORE_IDENTITY }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
         run: ./Windows/Build.ps1
       - uses: actions/upload-artifact@v7
         if: hashFiles('Windows/Build.ps1') != ''

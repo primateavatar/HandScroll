@@ -7,6 +7,8 @@ if(!(Test-Path 'stage/app/vendor/hand_landmarker.task')){throw 'Run prepare.ps1 
 ./Brand.ps1
 dotnet build HandRiot.csproj -c Release -o dist --nologo
 New-Item -Type Directory -Force out | Out-Null
+# Avoid mixing a previous preflight package with an official one.
+Remove-Item out/HandRiot-2.6-*-x64.msix -ErrorAction SilentlyContinue
 Copy-Item dist/HandRiot.exe*,dist/Microsoft.Web.WebView2.Core.dll,dist/Microsoft.Web.WebView2.WinForms.dll stage/
 $wv="$HOME/.nuget/packages/microsoft.web.webview2/1.0.3537.50"
 $loader=Get-ChildItem $wv -Recurse -Filter WebView2Loader.dll | Where-Object FullName -Match 'x64' | Select-Object -First 1

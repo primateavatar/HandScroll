@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Controller,readHand,choose,goodFit,defaultFit,project} from '../app/gestures.mjs'
-const pose=(x=.5,y=.5,action='aim')=>({palm:{x,y},grip:{x,y:y-.12},scale:.18,reach:true,side:'left',gap:action==='pinch'||action==='menu'?.2:.85,[action]:true})
+const pose=(x=.5,y=.5,action='aim')=>({palm:{x,y},grip:{x,y:y-.12},scale:.18,reach:true,side:'left',gap:action==='pinch'||action==='menu' ? .2 : .85,[action]:true})
 function rig(){
   let events=[]
   const c=new Controller((type,data)=>events.push({type,data}))
@@ -78,4 +78,24 @@ test('hand selection ignores a visible second hand and Both can zoom',()=>{
   const {c,run,names}=rig();c.settings.hand='both'
   run(0,pose(.3,.45,'pinch'),pose(.7,.65,'pinch'));run(160,pose(.21,.45,'pinch'),pose(.8,.65,'pinch'))
   assert.deepEqual(names(),['in'])
+})
+test('landmarks distinguish an L, peace, open palm and a single raised middle finger',()=>{
+  const shape=(fingers)=>{
+    const points=[[.5,.78],[.43,.69],[.37,.64],[.32,.62],[.25,.61]]
+    for(let n=0;n<4;n++){
+      const x=.41+.059*n
+      points.push([x,.56],[x,.485],[x,fingers[n] ? .41 : .52],[x+(n===0&&fingers[n]?-.047:0),fingers[n] ? .32 : .59])
+    }
+    return readHand(points.map(([x,y])=>({x,y})),'Right',1)
+  }
+  const hand=shape([1,0,0,0])
+  assert(hand.aim&&!hand.bird);assert.equal(hand.side,'left')
+  assert(shape([1,1,0,0]).peace)
+  assert(shape([1,1,1,1]).spread)
+  assert(shape([0,1,0,0]).bird)
+})
+test('closed fists do not arm a capture',()=>{
+  const {run,names}=rig()
+  run(10,...together().map(h=>({...h,reach:false,pinch:false})))
+  assert.deepEqual(names(),[])
 })
