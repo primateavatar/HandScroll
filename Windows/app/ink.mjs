@@ -131,7 +131,7 @@ export class Mark {
 // travel. Camera-height units keep the same threshold on wide webcams.
 class ScrubMotion {
   constructor(){this.passes=0;this.turning=false}
-  step(point,t,travel){
+  step(point,t,travel,fromCentre=false){
     if(!this.peak||t<=this.last||t-this.last>300||(this.passes&&t-this.began>1600)){
       this.passes=0;this.turning=false;this.peak=point;this.began=this.last=t
       return false
@@ -139,7 +139,9 @@ class ScrubMotion {
     this.last=t
     const x=point.x-this.peak.x,y=point.y-this.peak.y,d=Math.hypot(x,y)
     if(!this.passes){
-      if(d<travel){
+      // A wrist wave can start between its extremes. Only the first
+      // leg can be short. Both reversals must still span the full distance.
+      if(d<travel*(fromCentre ? .62 : 1)){
         if(t-this.began>500){this.peak=point;this.began=t}
         return false
       }
@@ -184,7 +186,7 @@ export class Palm {
       const travel=Math.min(.07,Math.max(.034,hand.scale*.255))
       const wave=this.palm.step(p,t,travel)
       const m=hand.j?.[12],r=hand.j?.[16]
-      const flick=m&&r&&this.fingers.step({x:(m.x+r.x)*cam/2,y:(m.y+r.y)/2},t,travel*1.22)
+      const flick=m&&r&&this.fingers.step({x:(m.x+r.x)*cam/2,y:(m.y+r.y)/2},t,travel*1.12,true)
       if(wave||flick){this.reset(t+800);this.progress=1;return 'inkClear'}
       this.progress=Math.min(2,Math.max(this.palm.passes,this.fingers.passes))/3
       // A swipe only belongs to the configured pointer hand. Wait for
