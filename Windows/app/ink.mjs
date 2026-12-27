@@ -127,37 +127,83 @@ export class Mark {
   }
 }
 
-// Defer single swipes until the palm stops travelling. Two clear reversals
-// in one short motion scrub the overlay even when desktop swipes are off.
-export class Palm {
-  step(hand,t,cam,swipe){
-    if(t<this.quiet)return
-    if(hand?.spread&&!hand.peace&&!hand.bird&&!hand.shaka){
-      const p={x:hand.palm.x*cam,y:hand.palm.y}
-      if(!this.prev||hand.side!==this.side||t-this.last>160||t<=this.last||t-this.began>1250||
-         distance(p,this.prev)>Math.max(.16,hand.scale*1.35)){
-        Object.assign(this,{side:hand.side,extreme:p,from:p,began:t,passes:0,dir:0,pending:null,reversed:false})
-      }
-      this.last=t;this.prev=p
-      const dx=p.x-this.extreme.x,sign=Math.sign(dx),width=Math.min(.14,Math.max(.065,hand.scale*.5))
-      if(sign&&sign===this.dir){
-        this.extreme=p
-        if(this.pending&&Math.abs(dx)>.012)this.pending.at=t
-      }else if(Math.abs(dx)>=width&&Math.abs(dx)>=1.3*Math.abs(p.y-this.extreme.y)){
-        this.dir=sign;this.extreme=p;this.passes++
-        if(this.passes>=3){this.prev=this.pending=null;this.quiet=t+700;return 'inkClear'}
-      }else if(this.dir&&Math.abs(dx)>width*.44)this.reversed=true
-      const travel=p.x-this.from.x
-      if(this.reversed||this.passes>=2)this.pending=null
-      else if(!this.pending&&swipe&&Math.abs(travel)>.143*cam&&Math.abs(p.y-this.from.y)<Math.abs(travel)*.68&&
-              t-this.began>=65&&t-this.began<=480)this.pending={action:travel<0?'next':'previous',at:t}
-      if(!this.passes&&t-this.began>480){this.began=t;this.from=p;this.extreme=p}
-    }else if(!this.pending)this.prev=null
-    if(this.pending&&t-this.pending.at>=260){
-      const {action,at}=this.pending
-      this.prev=this.pending=null
-      if(t-at<480){this.quiet=t+650;return action}
+// Track the distance back from each peak, along the last direction of
+// travel. Camera-height units keep the same threshold on wide webcams.
+class ScrubMotion {
+  constructor(){this.passes=0;this.turning=false}
+  step(point,t,travel){
+    if(!this.peak||t<=this.last||t-this.last>300||(this.passes&&t-this.began>1600)){
+      this.passes=0;this.turning=false;this.peak=point;this.began=this.last=t
+      return false
     }
+    this.last=t
+    const x=point.x-this.peak.x,y=point.y-this.peak.y,d=Math.hypot(x,y)
+    if(!this.passes){
+      if(d<travel){
+        if(t-this.began>500){this.peak=point;this.began=t}
+        return false
+      }
+      this.peak=point;this.ax=x/d;this.ay=y/d;this.passes=1
+      this.began=Math.max(this.began,t-200)
+      return false
+    }
+    const forward=x*this.ax+y*this.ay
+    if(forward>0)this.peak=point
+    else if(-forward>=travel&&Math.abs(x*this.ay-y*this.ax)<=-forward*1.6){
+      this.passes++;this.turning=true;this.peak=point;this.ax=x/d;this.ay=y/d
+    }else if(-forward>travel*.5)this.turning=true
+    return this.passes>=3&&t-this.began>=95
+  }
+}
+const scaled=(p,aspect)=>({x:p.x*aspect,y:p.y})
+function canScrub(h,aspect){
+  if(h.peace||h.aim||h.pinch||h.menu||h.bird||h.shaka||h.gap<=.39)return false
+  if(h.spread)return true
+  if(!h.j)return false
+  const wrist=scaled(h.j[0],aspect)
+  return [8,12,16,20].filter(i=>distance(wrist,scaled(h.j[i],aspect))>1.32*h.scale).length>=3
+}
+
+export class Palm {
+  constructor(){this.reset()}
+  reset(quiet=0){
+    this.palm=new ScrubMotion();this.fingers=new ScrubMotion()
+    this.prev=this.pending=null;this.quiet=quiet;this.progress=0;this.last=-Infinity
+  }
+  step(hands,t,cam,swipe,side){
+    if(t<this.quiet)return
+    if(this.quiet)this.reset()
+    const open=hands.filter(h=>canScrub(h,cam))
+    const score=h=>distance(scaled(h.palm,cam),this.prev)+(h.side===this.side?0:.06)
+    const hand=this.prev?open.sort((a,b)=>score(a)-score(b))[0]:open.find(h=>h.side===side)||open[0]
+    if(hand){
+      const p=scaled(hand.palm,cam),jump=this.prev?distance(p,this.prev):0
+      if(t<=this.last||t-this.last>300||jump>Math.min(.55,Math.max(.34,2.8*this.scale))||
+         (hands.length>1&&this.side!==hand.side&&jump>.15))this.reset()
+      if(!this.prev){this.from=p;this.began=t}
+      const travel=Math.min(.07,Math.max(.034,hand.scale*.255))
+      const wave=this.palm.step(p,t,travel)
+      const m=hand.j?.[12],r=hand.j?.[16]
+      const flick=m&&r&&this.fingers.step({x:(m.x+r.x)*cam/2,y:(m.y+r.y)/2},t,travel*1.22)
+      if(wave||flick){this.reset(t+800);this.progress=1;return 'inkClear'}
+      this.progress=Math.min(2,Math.max(this.palm.passes,this.fingers.passes))/3
+      // A swipe only belongs to the configured pointer hand. Wait for
+      // it to settle so a return trip can cancel the desktop change.
+      const dx=p.x-this.from.x
+      if(this.palm.turning||this.fingers.turning||!swipe||!['either','both',hand.side].includes(side)){
+        this.pending=null
+      }else if(!this.pending&&hand.spread&&Math.abs(dx)>.143*cam&&Math.abs(p.y-this.from.y)<Math.abs(dx)*.68&&
+               t-this.began>=65&&t-this.began<=480)this.pending={action:dx<0?'next':'previous',at:t}
+      else if(this.pending&&Math.abs(p.x-this.prev.x)>.012)this.pending.at=t
+      if(!this.pending&&t-this.began>480){this.began=t;this.from=p}
+      this.prev=p;this.side=hand.side;this.scale=hand.scale;this.last=t
+    }else if(hands.some(h=>h.aim||h.pinch||h.menu||h.peace||h.shaka||h.bird))this.pending=null
+    if(this.pending&&t-this.pending.at>=320){
+      const {action,at}=this.pending
+      this.reset(t-at<600?t+500:0)
+      if(t-at<600)return action
+    }
+    if(!this.pending&&this.prev&&t-this.last>300)this.reset()
   }
 }
 

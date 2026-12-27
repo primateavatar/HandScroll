@@ -36,12 +36,22 @@ const modes=[...document.querySelectorAll('[data-mode]')]
 function chooseTool(mode){
   c.clear();drawing.select(mode)
   modes.forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===mode))
-  $('#inkHint').textContent=drawing.hint
+  scrubHint(drawing.hint)
   quietUntil=performance.now()+100
 }
 modes.forEach(el=>el.onclick=()=>{if(drawing&&!changing)chooseTool(el.dataset.mode)})
-$('#undo').onclick=()=>send('inkUndo')
-$('#clear').onclick=()=>send('inkClear')
+function scrubHint(hint){
+  const p=drawing?.palm.progress||0
+  const state=p===1?'done':p>=.5?'return':p?'start':''
+  const button=$('#clear')
+  if(button.dataset.scrub!==state){
+    button.dataset.scrub=state
+    button.textContent=p===1?'✓ Cleared':'Clear'
+  }
+  $('#inkHint').textContent=p===1?'Undo to restore':hint
+}
+$('#undo').onclick=()=>{drawing?.palm.reset();scrubHint(drawing?.hint||'');send('inkUndo')}
+$('#clear').onclick=()=>{drawing?.palm.reset();scrubHint(drawing?.hint||'');send('inkClear')}
 $('#draw').onclick=()=>{
   if(active!=='live'||changing||drawing)return
   changing=true;c.clear();send('inkStart')
@@ -172,7 +182,7 @@ function processFrame(id){
         if(active==='live'){
           send('heartbeat')
           if(!changing&&t>=quietUntil){
-            if(drawing)$('#inkHint').textContent=c.frame(hands,t,ratio,drawing,display)
+            if(drawing)scrubHint(c.frame(hands,t,ratio,drawing,display))
             else{
               const msg=c.frame(hands,t,ratio)
               if(t>toast)$('#status').textContent=msg
@@ -305,7 +315,11 @@ async function checkCalibration(){
       send('inkEnd')
     }
   }
-  $('#undo').click();$('#clear').click();$('#done').click()
+  drawing.palm.progress=1;scrubHint('Cleared')
+  if($('#clear').textContent!=='✓ Cleared'||$('#done').getBoundingClientRect().right>innerWidth+1)throw Error('Scrub HUD')
+  $('#clear').click();$('#undo').click()
+  if($('#clear').textContent!=='Clear')throw Error('Clear status')
+  $('#done').click()
   for(let i=0;i<40&&drawing;i++)await new Promise(resolve=>setTimeout(resolve,75))
   if(drawing||changing)throw Error('Draw exit')
   pause()

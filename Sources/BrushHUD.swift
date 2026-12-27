@@ -37,12 +37,15 @@ struct BrushHUD:View {
     }
     private func action(_ title:String,_ symbol:String,_ tool:InkTool,_ x:Double) -> some View {
         let done = tool == .done
+        let sweep = tool == .clear && model.clearProgress > 0
+        let cleared = sweep && model.clearProgress >= 1
         return Button { model.inkAction(tool) } label: {
-            Label(title,systemImage:symbol)
+            Label(cleared ? "Cleared" : title,systemImage:cleared ? "checkmark" : (sweep ? "hand.raised.fill" : symbol))
                 .font(.system(size:12,weight:.semibold))
-                .foregroundStyle(done ? Color.black : Color.white)
+                .foregroundStyle(done || cleared ? Color.black : Color.white)
                 .frame(width:done ? 102 : 86,height:34)
-                .background(done ? tint : Color.white.opacity(0.1),in:Capsule())
+                .background(done || cleared ? tint : (sweep ? tint.opacity(0.26) : Color.white.opacity(0.1)),in:Capsule())
+                .overlay(Capsule().stroke(tint.opacity(sweep ? 0.9 : 0),lineWidth:1))
         }.buttonStyle(.plain).position(x:x,y:103)
     }
     var body:some View {

@@ -1471,7 +1471,11 @@ func verifyInk() {
     expect(board.strokes.count == 1 && board.tool == nil,"Losing a control never activates it")
     board.style.width = 3; send(.begin(Point(100,60))); send(.lift)
     expect(board.strokes.map{$0.style.width} == [32,3],"Existing marks keep their own width and a tap makes a dot")
-    board.undo(); expect(board.strokes.count == 1,"Undo removes one stroke")
+    board.undo(at:t); expect(board.strokes.count == 1,"Undo removes one stroke")
+    board.clear();board.clear()
+    expect(board.strokes.isEmpty,"Scrub removes all strokes")
+    board.undo(at:t)
+    expect(board.strokes.count == 1,"Undo restores a mistaken scrub once")
     board.fade = true; board.expire(t+6)
     expect(board.strokes.isEmpty,"Timed ink disappears after five seconds")
     for mode in InkMode.allCases {
@@ -1526,6 +1530,61 @@ func verifyInk() {
     expect(board.tip == nil && board.active == nil && board.strokes.isEmpty,"Leaving Draw drops all temporary ink")
 }
 verifyInk()
+// Replay the actual joint parser. The wrist stays put and the fingers
+// move on a short arc. No camera frames or desktop events are needed.
+func verifyScrubMotion() {
+    func waving(_ angle:Double, _ offset:Point = Point(0,0), partial:Bool = false) -> Hand {
+        let base = Point(0.68,0.32)+offset
+        func project(_ x:Double,_ y:Double) -> Point {
+            base + Point(x*cos(angle)-y*sin(angle),x*sin(angle)+y*cos(angle))
+        }
+        var joints:[Joint:Point] = [.wrist:base,.thumb:project(-0.14,0.18)]
+        for (i,group) in [[Joint.indexBase,.indexPIP,.index],[.middleBase,.middlePIP,.middle],
+                         [.ringBase,.ringPIP,.ring],[.littleBase,.littlePIP,.little]].enumerated() {
+            let x = Double(i)*0.046-0.069
+            joints[group[0]] = project(x,0.16)
+            joints[group[1]] = project(x,0.245)
+            joints[group[2]] = project(x,0.316)
+        }
+        if partial { joints[.littlePIP] = nil; joints[.indexPIP] = nil }
+        var h = Hand.read(joints)!
+        h.side = .left
+        return h
+    }
+    let pass = (0...4).map { Double($0)*0.5-1 }
+    let path = pass + pass.reversed() + pass
+    func replay(_ frames:[[Hand]],_ dt:Double = 0.04,side:Side? = .left,swipe:Int? = nil) -> [InkPalm.Result] {
+        var scrub = InkPalm(), result:[InkPalm.Result] = []
+        for (i,hands) in frames.enumerated() {
+            let event = scrub.step(hands,side:side,time:Double(i)*dt,swipe:i==3 ? swipe : nil)
+            if event != .none { result.append(event) }
+        }
+        return result
+    }
+    let wrist = path.map { [waving($0*0.155)] }
+    expect(replay(wrist) == [.clear],"Waving at the wrist clears even when the palm hardly moves")
+    expect(replay(path.map { [waving(0,Point($0*0.029,$0*0.009))] }) == [.clear],"A small, natural open-hand shake clears")
+    expect(replay(path.map { [waving(0,Point($0*0.044,$0*0.069))] }) == [.clear],"A diagonal shake clears")
+    expect(replay(path.map { [waving(0,Point(0,$0*0.055))] }) == [.clear],"Vertical open-hand shake clears")
+    expect(replay(path.map { [waving($0*0.19,partial:true)] }) == [.clear],"Gaps in the finger joints do not disable scrub")
+    var interrupted = wrist
+    interrupted[2] = []; interrupted[6] = []; interrupted[7] = []
+    interrupted[11][0].side = nil
+    interrupted[12][0].side = .right
+    expect(replay(interrupted,0.068) == [.clear],"Short camera gaps and hand-label changes preserve motion")
+    var restHand = pose(1.35); restHand.open = false; restHand.side = .right
+    expect(replay(wrist.map { [restHand]+$0 },side:nil) == [.clear],"Resting second hand is ignored")
+    expect(replay(wrist,side:.right) == [.clear],"Either hand can use the eraser without changing pointer preference")
+    let fast = [-0.14,0.135,-0.13,0.148,0.15].map { [waving(0,Point($0,0))] }
+    expect(replay(fast,0.085) == [.clear],"A rapid shake at low camera speed stays tracked")
+    let rest = Array(repeating:[waving(0)],count:15)
+    expect(replay(wrist+rest,swipe:-1) == [.clear],"A shake wins over a pending desktop change")
+    expect(replay(Array(wrist.prefix(6)) + Array(repeating:[],count:10) + Array(wrist.suffix(8))).isEmpty,"Stale samples cannot join different gestures")
+    expect(replay(path.map { [waving($0*0.03)] }).isEmpty,"Finger tremor does not clear")
+    expect(replay(path.map { [peaceHand(0.65+0.1*$0,0.4+0.1*$0,side:.left)] }).isEmpty,"Moving peace signs cannot clear")
+    expect(replay(path.map { [pose(0.5+$0*0.1,0.6,true)] },side:nil).isEmpty,"Moving pinches cannot clear")
+}
+verifyScrubMotion()
 // Drive recogniser and palm gate together. Dispatch no OS actions.
 for fps in [15, 24, 30, 60] {
   for mirrored in [-1.0,1.0] {
@@ -1543,7 +1602,7 @@ for fps in [15, 24, 30, 60] {
         var frame = input.step([hand],time:t,aspect:1.6,tracking:Tracking(side:.left),annotating:true)
         var swipe:Int?
         if case .space(let s) = frame.gesture?.action { swipe=s;frame.gesture=nil }
-        if frame.gesture?.action != nil || input.busy { palm=InkPalm() }
+        if frame.gesture?.action != nil { palm=InkPalm() }
         let result=palm.step([hand],side:.left,time:t,swipe:swipe)
         if result != .none { events.append(result) }
         precondition(frame.cursor.events.isEmpty)

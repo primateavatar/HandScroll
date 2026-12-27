@@ -209,14 +209,24 @@ final class InkBoard {
     var style = InkStyle()
     var fade = false
     private(set) var strokes:[InkStroke] = []
+    private var erased:[InkStroke] = []
     private(set) var active:InkStroke?
     private(set) var tip:Point?
     private(set) var tool:InkTool?
     var captured:Bool { active != nil || tool != nil }
     var arrow:Bool { active?.shape == .arrow }
-    func reset() { strokes.removeAll(); active = nil; tip = nil; tool = nil }
-    func undo() { if !strokes.isEmpty { strokes.removeLast() } }
-    func clear() { strokes.removeAll(); active = nil; tool = nil }
+    func reset() { strokes.removeAll(); erased.removeAll(); active = nil; tip = nil; tool = nil }
+    func undo(at t:Double) {
+        if !strokes.isEmpty { strokes.removeLast() }
+        else if !erased.isEmpty {
+            strokes = erased; erased.removeAll()
+            for i in strokes.indices { strokes[i].finished = t }
+        }
+    }
+    func clear() {
+        if !strokes.isEmpty { erased = strokes; strokes.removeAll() }
+        active = nil; tool = nil
+    }
     func expire(_ t:Double) {
         if fade { strokes.removeAll { $0.opacity(at:t,fade:true) <= 0 } }
     }
@@ -225,7 +235,7 @@ final class InkBoard {
             if snap || (mode == .pen && stroke.points.count > 1) {
                 stroke.finish(t,snap:snap)
                 if strokes.count == 100 { strokes.removeFirst() }
-                strokes.append(stroke)
+                erased.removeAll(); strokes.append(stroke)
             }
             active = nil
         }
@@ -256,65 +266,118 @@ final class InkBoard {
     }
 }
 
-// A scrub starts like a desktop swipe. Defer an already recognised swipe
-// briefly while watching for reversals. Small tremors and vertical motion
-// cannot advance the three passes. A held palm never erases anything.
+// Palm translation and a wave pivoting at the wrist are very different
+// signals. Follow both in camera-height units, without cursor smoothing.
+private struct ScrubMotion {
+    private var peak:Point?
+    private var axis = Point(0,0)
+    private var began = 0.0
+    private var last = -100.0
+    private(set) var passes = 0
+    private(set) var turning = false
+
+    mutating func step(_ point:Point,at t:Double,travel:Double) -> Bool {
+        if t <= last || t-last > 0.30 || (passes > 0 && t-began > 1.6) {
+            self = ScrubMotion()
+        }
+        last = t
+        guard let peak else { self.peak = point; began = t; return false }
+        let d = point-peak, length = point.distance(peak)
+        if passes == 0 {
+            guard length >= travel else {
+                if t-began > 0.50 { self.peak = point; began = t }
+                return false
+            }
+            axis = d*(1/length); self.peak = point; passes = 1
+            began = max(began,t-0.20)
+            return false
+        }
+        let forward = d.x*axis.x+d.y*axis.y
+        if forward > 0 {
+            self.peak = point
+        } else if -forward >= travel && abs(d.cross(axis)) <= -forward*1.6 {
+            passes += 1; turning = true
+            self.peak = point; axis = d*(1/length)
+        } else if -forward > travel*0.50 {
+            turning = true
+        }
+        return passes >= 3 && t-began >= 0.095
+    }
+}
+
+private extension Hand {
+    var canScrub:Bool {
+        guard !victory, !middleRaised, !surfer, !pointing, !fist, gap > 0.39 else { return false }
+        if open || threeRaised { return true }
+        // Vision can lose a PIP joint to motion blur while the tips are
+        // still clear. Recover an open hand from three extended fingertips.
+        guard let wrist = joints[.wrist] else { return false }
+        let tips = [Joint.index,.middle,.ring,.little].compactMap { joints[$0] }
+        return tips.filter { wrist.distance($0) > scale*1.32 }.count >= 3
+    }
+    var scrubFingers:Point? {
+        guard let m = joints[.middle], let r = joints[.ring] else { return nil }
+        return m.toward(r,0.5)
+    }
+}
+
 struct InkPalm {
-    private var owner:Side?
-    private var extreme:Point?
-    private var prior:Point?
-    private var direction = 0
-    private var began = -100.0
+    private var palm = ScrubMotion(), fingers = ScrubMotion()
+    private var prior:Hand?
     private var last = -100.0
     private var pending:(Int,Double)?
-    private var reverse = false
     private var quietUntil = -100.0
-    private(set) var passes = 0
-    var progress:Double { passes > 1 ? Double(passes)/3 : 0 }
+    private(set) var progress = 0.0
     enum Result:Equatable { case none, clear, space(Int) }
 
+    // Clearing is a HUD action like adjusting a slider. Either hand may do
+    // it. Prefer the configured hand, and follow it through brief label loss.
+    private func pick(_ hands:[Hand],side:Side?) -> Hand? {
+        let open = hands.filter { $0.canScrub }
+        if let prior {
+            return open.min { a,b in
+                a.palm.distance(prior.palm) + (a.side == prior.side ? 0 : 0.06) <
+                b.palm.distance(prior.palm) + (b.side == prior.side ? 0 : 0.06)
+            }
+        }
+        return open.first { $0.side == side } ?? open.first
+    }
     mutating func step(_ hands:[Hand],side:Side?,time t:Double,swipe:Int?) -> Result {
-        guard t >= quietUntil else { return .none }
-        let eligible = hands.filter { side == nil || $0.side == side }
-        if eligible.count > 1 { self = InkPalm(); return .none }
-        if let h = eligible.first, h.open && !h.surfer && !h.victory && !h.middleRaised {
-            let p = h.palm
-            if owner != h.side || t-last > 0.16 || t <= last || t-began > 1.25 ||
-                (prior.map { $0.distance(p) > max(0.16,h.scale*1.35) } ?? true) {
-                self = InkPalm(); owner = h.side; extreme = p; began = t
+        if t < quietUntil { return .none }
+        if quietUntil > 0 { self = InkPalm() }
+        if let h = pick(hands,side:side) {
+            if let old = prior, t <= last || t-last > 0.30 ||
+                old.palm.distance(h.palm) > min(0.55,max(0.34,2.8*old.scale)) ||
+                (hands.count > 1 && old.side != h.side && old.palm.distance(h.palm) > 0.15) {
+                self = InkPalm()
             }
-            last = t; prior = p
-            if let e = extreme {
-                let dx = p.x-e.x, width = min(0.14,max(0.065,h.scale*0.50))
-                let sign = dx < 0 ? -1 : 1
-                if direction == sign {
-                    extreme = p
-                    if let (space,_) = pending, abs(dx) > 0.012 { pending = (space,t) }
-                } else if abs(dx) >= width && abs(dx) >= 1.3*abs(p.y-e.y) {
-                    direction = sign; extreme = p; passes += 1
-                    if passes == 1 { began = t }
-                    if passes >= 3 {
-                        self = InkPalm(); quietUntil = t+0.7; return .clear
-                    }
-                } else if direction != 0 && abs(dx) > width*0.44 {
-                    reverse = true
-                }
+            let travel = min(0.070,max(0.034,h.scale*0.255))
+            let wave = palm.step(h.palm,at:t,travel:travel)
+            var flick = false
+            if let f = h.scrubFingers {
+                flick = fingers.step(f,at:t,travel:travel*1.22)
             }
-            if swipe != nil && passes == 0 {
-                // A normal swipe may start after a long stationary pose.
-                direction = (p.x-(extreme?.x ?? p.x)) < 0 ? -1 : 1
-                extreme = p; passes = 1; began = t
+            if wave || flick {
+                self = InkPalm(); progress = 1; quietUntil = t+0.80
+                return .clear
             }
-            if passes >= 2 || reverse { pending = nil }
+            progress = Double(min(2,max(palm.passes,fingers.passes)))/3
+            // A single sweep keeps its normal desktop action. Hold it
+            // until the palm settles, so the return trip can cancel it.
+            if palm.turning || fingers.turning { pending = nil }
             else if let swipe { pending = (swipe,t) }
-        } else if !eligible.isEmpty && pending == nil {
-            self = InkPalm()
+            else if let (n,_) = pending, let old = prior, abs(old.palm.x-h.palm.x) > 0.012 {
+                pending = (n,t)
+            }
+            prior = h; last = t
+        } else if hands.contains(where:{ $0.victory || $0.surfer || $0.middleRaised || $0.pinched() || $0.pointing || $0.fist }) {
+            pending = nil
         }
-        if let (sign,at) = pending, t-at >= 0.26 {
+        if let (sign,at) = pending, t-at >= 0.32 {
             self = InkPalm()
-            if t-at < 0.48 { quietUntil = t+0.48; return .space(sign) }
+            if t-at < 0.60 { quietUntil = t+0.5; return .space(sign) }
         }
-        if t-last > 0.16 && pending == nil { self = InkPalm() }
+        if t-last > 0.30 && pending == nil { self = InkPalm() }
         return .none
     }
 }
