@@ -283,3 +283,22 @@ test('Tremor, a peace sign, old motion and a single return cannot scrub',()=>{
     assert(!names().includes('inkClear'),kind)
   }
 })
+test('Starting from the centre counts a short first leg but needs two full reversals',()=>{
+  for(const fps of [15,24,30,60]){
+    for(const hz of [1.5,2.25,3,3.75]){
+      for(const sign of [-1,1]){
+        for(const angle of [.15,.06]){
+          for(const dropped of [true,false]){
+            const {run,names}=drawReplay()
+            for(let i=0;i<=Math.ceil(fps*2/hz);i++){
+              if(dropped&&i%8===3)run(i*1000/fps)
+              else run(i*1000/fps,waveHand(angle*sign*Math.sin(i*2*Math.PI*hz/fps)))
+            }
+            assert.equal(names().filter(x=>x==='inkClear').length,Number(angle===.15),[fps,hz,sign,angle,dropped].join('/'))
+            assert(!names().some(x=>x==='previous'||x==='next'))
+          }
+        }
+      }
+    }
+  }
+})

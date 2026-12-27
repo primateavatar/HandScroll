@@ -22,13 +22,13 @@ Select **Draw** in the bottom-right panel. Paint freehand or choose an arrow, ci
 
 The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in Fingermouse.
 
-This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.8.1-Windows-x64.exe` is `f4f12bdd326c5c8d03a9396ed88cedaff66d3cee17ec88544a7ed2d52e17f314`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52124500281)
+This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.8.2-Windows-x64.exe` is `995f2724c020baf72e720b9a17fb3b12d374399214819f9f01599271abec9bb0`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52125555375)
 
 ## macOS 14 and later
 
 [Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.8.1-macOS.zip` is `2cd3732480e861be3a407483be7fa829dbee158ced8acd063c4d609c6291d575`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.8.2-macOS.zip` is `b301e89ef6be733da1ed608afe75961ffe3b1f0693e8845975ec43b113b3a9ee`.
 
 Fingermouse was previously called HandRiot and HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
 

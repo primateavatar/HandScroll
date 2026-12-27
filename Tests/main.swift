@@ -1563,6 +1563,26 @@ func verifyScrubMotion() {
     }
     let wrist = path.map { [waving($0*0.155)] }
     expect(replay(wrist) == [.clear],"Waving at the wrist clears even when the palm hardly moves")
+    // Start midway between the extrema, as a hand resting upright would.
+    // At 15 fps one lost frame can hide a whole peak in a brisk wave.
+    for fps in [15.0,24.0,30.0,60.0] {
+        for hz in [1.5,2.25,3.0,3.75] {
+            for sign in [-1.0,1.0] {
+                for drop in [false,true] {
+                    func shake(_ angle:Double) -> [InkPalm.Result] {
+                        let frames:[[Hand]] = (0...Int(ceil(fps*2/hz))).map { i in
+                            if drop && i%8 == 3 { return [] }
+                            let phase = Double(i)*2*Double.pi*hz/fps
+                            return [waving(angle*sign*sin(phase),partial:i%4==0)]
+                        }
+                        return replay(frames,1/fps)
+                    }
+                    expect(shake(0.15) == [.clear],"Centred wrist wave clears once at \(fps) fps and \(hz) Hz, direction \(sign), gaps \(drop)")
+                    expect(shake(0.06).isEmpty,"Small oscillations keep marks at \(fps) fps and \(hz) Hz, direction \(sign), gaps \(drop)")
+                }
+            }
+        }
+    }
     expect(replay(path.map { [waving(0,Point($0*0.029,$0*0.009))] }) == [.clear],"A small, natural open-hand shake clears")
     expect(replay(path.map { [waving(0,Point($0*0.044,$0*0.069))] }) == [.clear],"A diagonal shake clears")
     expect(replay(path.map { [waving(0,Point(0,$0*0.055))] }) == [.clear],"Vertical open-hand shake clears")

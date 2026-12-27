@@ -1,4 +1,4 @@
-Fingermouse for Windows 2.8.1
+Fingermouse for Windows 2.8.2
 Copyright 2026 HandScroll contributors. MIT, see LICENSE.txt.
 
 MediaPipe Tasks Vision 0.10.21 and Hand Landmarker float16 v1
