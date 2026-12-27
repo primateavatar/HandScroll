@@ -21,6 +21,20 @@ final class Controller: ObservableObject {
     private var askedForCapture = false
     @Published private(set) var captureAllowed = false
     var showShot: ((ShotDisplay) -> Void)?
+    var showInk: ((InkBoard?,CGRect) -> Void)?
+    var inkTools = CGRect.zero
+    @Published private(set) var drawing = false
+    @Published private(set) var brush:InkStyle = {
+        let defaults = UserDefaults.standard
+        let w = defaults.object(forKey:"brushWidth") as? Int ?? 8
+        let c = defaults.integer(forKey:"brushColor")
+        return InkStyle(width:min(32,max(2,w)),color:InkStyle.palette.indices.contains(c) ? c : 0)
+    }()
+    @Published private(set) var autoFade = UserDefaults.standard.bool(forKey:"inkFade")
+    @Published private(set) var clearProgress = 0.0
+    @Published private(set) var arrowReady = false
+    private let ink = InkBoard()
+    private var pen = InkTracker()
     private let targets = TargetAssist()
     private var practiceMotion = TargetMotion()
     var railGeometry: Rails?
@@ -140,6 +154,7 @@ final class Controller: ObservableObject {
     }
     var live: Bool { nextStep.allowsInput(settings:settingsOpen,sleeping:sleeping) }
     var status: String {
+        if drawing { return "Draw mode" }
         if calibrating { return "Calibrating" }
         if settingsOpen { return "Settings" }
         if live { return "Live" }
@@ -148,6 +163,7 @@ final class Controller: ObservableObject {
 
     func toggleSettings() {
         guard !calibrating else { return }
+        if drawing { endDrawing(); return }
         resetInput()
         settingsOpen.toggle()
         refresh()
@@ -216,6 +232,59 @@ final class Controller: ObservableObject {
         else { options.speed = value }
     }
 
+    func startDrawing() {
+        guard live, !drawing, !selection.busy, shotTask == nil else { return }
+        resetInput(keepPreview:true)
+        pen = InkTracker(); ink.reset()
+        ink.style = brush; ink.fade = autoFade
+        drawing = true; label = "Draw"; hands = []
+        suspendedUntil = CACurrentMediaTime()+0.16
+        resize?(); refreshIcon()
+    }
+    func endDrawing() {
+        guard drawing else { return }
+        resetInput()
+        suspendedUntil = CACurrentMediaTime()+0.35
+        refreshIcon()
+    }
+    func setThickness(_ width:Int) {
+        guard drawing else { return }
+        ink.style.width = min(32,max(2,width))
+        updateBrush()
+    }
+    private func updateBrush() {
+        if brush != ink.style {
+            brush = ink.style
+            UserDefaults.standard.set(brush.width,forKey:"brushWidth")
+            UserDefaults.standard.set(brush.color,forKey:"brushColor")
+        }
+        if arrowReady != ink.arrow { arrowReady = ink.arrow }
+        if clearProgress != ink.progress { clearProgress = ink.progress }
+        showInk?(ink,inkTools)
+    }
+    func inkAction(_ action:InkTool) {
+        guard drawing else { return }
+        switch action {
+        case .color(let i): if InkStyle.palette.indices.contains(i) { ink.style.color = i }
+        case .fade:
+            autoFade.toggle(); ink.fade = autoFade; ink.expire(CACurrentMediaTime())
+            UserDefaults.standard.set(autoFade,forKey:"inkFade")
+        case .undo: ink.undo()
+        case .clear: ink.clear()
+        case .done: endDrawing(); return
+        case .size,.blank: break
+        }
+        updateBrush()
+    }
+    private func draw(_ frame:HandFrame) {
+        guard live, !inkTools.isEmpty else { return }
+        let screen = CGDisplayBounds(CGMainDisplayID())
+        let event = pen.step(frame.hands,time:frame.time,aspect:frame.aspect,size:Point(screen.width,screen.height),
+                             side:tracking.side,profiles:profiles,gain:gain,precision:precision,stability:stability)
+        if let action = ink.accept(event,origin:Point(inkTools.minX,inkTools.minY),time:frame.time) {
+            inkAction(action)
+        } else { updateBrush() }
+    }
     func start() {
         camera.onFrame = { [weak self] in self?.accept($0) }
         camera.onError = { [weak self] id, message in
@@ -236,7 +305,15 @@ final class Controller: ObservableObject {
         NotificationCenter.default.addObserver(self, selector:#selector(screenChanged),
             name:NSApplication.didChangeScreenParametersNotification,object:nil)
         let monitor = Timer(timeInterval:0.08,repeats:true) { [weak self] _ in
-            guard let self, self.driver.isDown || self.input.busy || self.hud.held || self.selection.busy || self.windowHint != nil else { return }
+            guard let self else { return }
+            if self.drawing {
+                let now = CACurrentMediaTime()
+                if now-self.lastFrame > 0.19 && (self.ink.tip != nil || self.ink.progress > 0) {
+                    self.pen = InkTracker(); self.ink.accept(.lost,origin:Point(0,0),time:now); self.updateBrush()
+                }
+                return
+            }
+            guard self.driver.isDown || self.input.busy || self.hud.held || self.selection.busy || self.windowHint != nil else { return }
             if CACurrentMediaTime()-self.lastFrame > (self.selection.active ? 0.36 : 0.22) { self.resetInput() }
         }
         watchdog = monitor
@@ -374,6 +451,10 @@ final class Controller: ObservableObject {
     }
 
     private func resetInput(keepPreview:Bool = false) {
+        if drawing {
+            drawing = false; pen = InkTracker(); ink.reset()
+            arrowReady = false; clearProgress = 0; showInk?(nil,.zero); resize?()
+        }
         if selection.active || shotTask != nil {
             shotTask?.cancel(); shotTask = nil
             showShot?(.hidden)
@@ -517,7 +598,13 @@ final class Controller: ObservableObject {
         guard running && generation == frame.generation && !paused && !sleeping else { return }
         let now = CACurrentMediaTime()
         lastFrame = now
-        if now-frame.time > 0.2 { resetInput(); return }
+        if now-frame.time > 0.2 { if !drawing { resetInput() }; return }
+        // Exclusive route: skip target assist, macOS mouse events, shortcut,
+        // screenshot and swipe recognisers for the entire drawing session.
+        if drawing {
+            if now >= suspendedUntil { draw(frame) }
+            return
+        }
         if !ready { ready = true; refreshIcon() }
         if var session = calibrator {
             guard session.step != .complete else { return }

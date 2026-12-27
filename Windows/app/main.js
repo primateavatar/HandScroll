@@ -1,10 +1,70 @@
-import {Controller,readHand,choose,goodFit} from './gestures.mjs'
+import {Controller,readHand,choose,goodFit,project} from './gestures.mjs'
+import {DrawSession,thickness} from './ink.mjs'
 const $=s=>document.querySelector(s), video=$('video'), canvas=$('canvas'), ctx=canvas.getContext('2d')
 const bridge=window.chrome.webview
 function send(type,data={}) {bridge.postMessage({type,...(typeof data==='number'?{delta:data}:data)})}
 const c=new Controller(send), o=c.settings, controls=['speed','scroll','shots','swipe','minimise','voice']
 const testing=location.search==='?smoke'
 let settings={},fits={},active='idle',session=0,model,stream,cal,toast=0,shortcut=false
+const inks=['#ceff39','#ff4388','#2beaff','#ffffff']
+const swatches=[...document.querySelectorAll('[data-color]')]
+let drawing=null,changing=false,display,quietUntil=0
+let width=8,color=0,fade=false
+if(!testing)try{
+  const saved=JSON.parse(localStorage.getItem('brush'))
+  if(Number.isInteger(saved?.width)&&saved.width>=2&&saved.width<=32)width=saved.width
+  if(Number.isInteger(saved?.color)&&inks[saved.color])color=saved.color
+  fade=saved?.fade===true
+}catch{}
+function brush(){
+  $('#ink').style.setProperty('--ink',inks[color])
+  $('#ink').style.setProperty('--size',width+'px')
+  $('#weight').textContent=width+' pt'
+  $('#width').value=width
+  swatches.forEach((s,i)=>s.setAttribute('aria-pressed',i===color))
+  $('#fade').setAttribute('aria-pressed',fade)
+  if(!testing)try{localStorage.setItem('brush',JSON.stringify({width,color,fade}))}catch{}
+  if(drawing)send('inkStyle',{w:width,delta:color,text:fade?'fade':''})
+}
+swatches.forEach((s,i)=>{
+  s.style.setProperty('--swatch',inks[i])
+  s.onclick=()=>{color=i;brush()}
+})
+$('#width').oninput=e=>{width=Number(e.target.value);brush()}
+$('#fade').onclick=()=>{fade=!fade;brush()}
+$('#undo').onclick=()=>send('inkUndo')
+$('#clear').onclick=()=>send('inkClear')
+$('#draw').onclick=()=>{
+  if(active!=='live'||changing||drawing)return
+  changing=true;c.clear();send('inkStart')
+}
+$('#done').onclick=()=>{
+  if(!drawing||changing)return
+  changing=true;send('inkDone')
+}
+const inkTools={
+  width:()=>width,
+  hit(p){
+    const x=p.x-display.left,y=p.y-display.top
+    if(x<0||y<0||x>=innerWidth||y>=innerHeight)return null
+    const el=document.elementFromPoint(x,y)?.closest('button,input')
+    if(!el||!$('#ink').contains(el))return 'blank'
+    return el.id||'swatch'+el.dataset.color
+  },
+  slide(p){
+    const r=$('#width').getBoundingClientRect()
+    const next=thickness((p.x-display.left-r.left-8)/(r.width-16))
+    if(next!==width){width=next;brush()}
+  },
+  activate(id){
+    if(id.startsWith('swatch'))swatches[Number(id.slice(6))]?.click()
+    else if(['fade','undo','clear','done'].includes(id))$('#'+id).click()
+  }
+}
+function leaveInk(){
+  drawing=null;changing=false;document.body.classList.remove('drawing')
+  quietUntil=performance.now()+350
+}
 if(!testing)try {settings=JSON.parse(localStorage.getItem('options'))||{};fits=JSON.parse(localStorage.getItem('reach'))||{}}catch{}
 function save(){
   if(testing)return
@@ -103,8 +163,13 @@ function processFrame(id){
         paint(hands,selected)
         if(active==='live'){
           send('heartbeat')
-          const msg=c.frame(hands,t,ratio)
-          if(t>toast)$('#status').textContent=msg
+          if(!changing&&t>=quietUntil){
+            if(drawing)$('#inkHint').textContent=drawing.frame(hands,t,o,display,project)
+            else{
+              const msg=c.frame(hands,t,ratio)
+              if(t>toast)$('#status').textContent=msg
+            }
+          }
         }else if(cal)$('#feedback').textContent=sample(hands.length===1?selected:null,t)
       }
       processFrame(id)
@@ -112,6 +177,7 @@ function processFrame(id){
   })
 }
 function pause(text){
+  leaveInk();$('#draw').disabled=true
   send('pause');c.clear();active='paused';$('#status').textContent=text||'Paused'
   $('#pause').textContent='Resume';ctx.clearRect(0,0,540,450)
   if(stream)stream.getVideoTracks().forEach(t=>t.enabled=false)
@@ -122,6 +188,7 @@ function start(){
   c.clear();active='starting';send('start')
 }
 function stop(message=''){
+  leaveInk()
   active='idle';session++;send('stop');c.clear();cal=null
   stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null
   document.body.classList.remove('hud');$('#panel').append(canvas)
@@ -164,7 +231,15 @@ $('#quit').onclick=()=>send('quit')
 $('#pause').onclick=()=>active==='live'?pause():start()
 $('#settings').onclick=()=>send('settings')
 $('details').ontoggle=()=>{if($('details').open)$('details').scrollIntoView({block:'end'})}
-bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registered}})=>{
+bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registered,display:bounds}})=>{
+  if(type==='inkReady'&&active==='live'){
+    display=bounds;changing=false;drawing=new DrawSession(send,inkTools)
+    document.body.classList.add('drawing')
+    quietUntil=performance.now()+160
+    $('#inkHint').textContent='Pinch to draw'
+    brush()
+  }
+  if(type==='inkStopped'){leaveInk();c.clear()}
   if(testing&&type==='check-calibration')checkCalibration().catch(e=>send('failure',{text:String(e)}))
   if(type==='config'){
     shortcut=registered;o.aspect=aspect
@@ -172,6 +247,7 @@ bridge.addEventListener('message',({data:{type,message,aspect,shortcut:registere
   }
   if(type==='allowed'&&active==='request')activate()
   if(type==='started'&&stream){
+    $('#draw').disabled=false
     active='live';toast=0;document.body.classList.add('hud');$('#mini').append(canvas)
     $('#pause').textContent='Pause';$('#status').textContent='Show your hand';window.scrollTo(0,0)
   }
@@ -202,6 +278,18 @@ async function checkCalibration(){
   for(let i=0;i<50&&active!=='live';i++)await new Promise(resolve=>setTimeout(resolve,100))
   if(active!=='live'||!document.body.classList.contains('hud'))throw Error('HUD not started')
   if($('#settings').getBoundingClientRect().bottom>innerHeight+1)throw Error('HUD clipped')
+  $('#draw').click()
+  for(let i=0;i<40&&!drawing;i++)await new Promise(resolve=>setTimeout(resolve,75))
+  if(!drawing||$('#done').getBoundingClientRect().bottom>innerHeight+1)throw Error('Draw HUD')
+  $('#width').value='17';$('#width').dispatchEvent(new Event('input'))
+  if(width!==17||$('#weight').textContent!=='17 pt')throw Error('Thickness slider')
+  swatches[1].click()
+  if(color!==1)throw Error('Ink colour')
+  send('inkBegin',{x:75,y:75});send('inkMove',{x:310,y:115,text:'arrow'});send('inkEnd')
+  send('inkBegin',{x:60,y:70});send('inkMove',{x:150,y:120});send('inkEnd',{text:'circle',x:120,y:130,w:60})
+  $('#undo').click();$('#clear').click();$('#done').click()
+  for(let i=0;i<40&&drawing;i++)await new Promise(resolve=>setTimeout(resolve,75))
+  if(drawing||changing)throw Error('Draw exit')
   pause()
   if(active!=='paused'||stream.getVideoTracks()[0].enabled)throw Error('Pause failed')
   clearInterval(draw);stream.getTracks().forEach(t=>t.stop())

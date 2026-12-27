@@ -39,5 +39,11 @@
 </details>
 <footer><span>●</span> Local tracking <button id="feedbackLink">Send feedback</button><button id="updateLink">Check for updates</button><b id="key">Ctrl + Alt + P to pause</b></footer>
 </main>
-<aside><div id="mini"></div><output id="status" aria-live="polite"></output><div><button id="pause">Pause</button><button id="settings">Settings</button></div></aside>
+<aside><div id="mini"></div><output id="status" aria-live="polite"></output><div><button id="draw" title="Pinch to draw. Hold a straight line for an arrow. Hold an open palm to clear.">Draw</button><button id="pause">Pause</button><button id="settings">Settings</button></div></aside>
+<div id="ink" role="group" aria-label="Draw mode">
+ <div><b id="tip"></b><input id="width" type="range" min="2" max="32" step="1" value="8" aria-label="Line thickness"><strong id="weight">8 pt</strong></div>
+ <div id="palette"><button data-color="0" aria-label="Lime"></button><button data-color="1" aria-label="Pink"></button><button data-color="2" aria-label="Cyan"></button><button data-color="3" aria-label="White"></button><button id="fade">Fade 5s</button></div>
+ <div><button id="undo">Undo</button><button id="clear">Clear</button><button id="done">Done</button></div>
+ <small id="inkHint">Pinch to draw</small>
+</div>
 </body></html>
