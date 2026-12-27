@@ -277,8 +277,8 @@ final class Controller: ObservableObject {
         case .fade:
             autoFade.toggle(); ink.fade = autoFade; ink.expire(CACurrentMediaTime())
             UserDefaults.standard.set(autoFade,forKey:"inkFade")
-        case .undo: ink.undo()
-        case .clear: ink.clear()
+        case .undo: scrub = InkPalm(); ink.undo(at:CACurrentMediaTime())
+        case .clear: scrub = InkPalm(); ink.clear()
         case .done: endDrawing(); return
         case .size,.blank: break
         }
@@ -336,8 +336,9 @@ final class Controller: ObservableObject {
             guard let self else { return }
             if self.drawing {
                 let now = CACurrentMediaTime()
-                if now-self.lastFrame > 0.19 && (self.ink.tip != nil || self.clearProgress > 0) {
-                    self.scrub = InkPalm(); self.stopPen(now)
+                if now-self.lastFrame > 0.19 && self.ink.tip != nil { self.stopPen(now) }
+                if now-self.lastFrame > 0.32 && self.clearProgress > 0 {
+                    self.scrub = InkPalm(); self.updateBrush()
                 }
             }
             guard self.driver.isDown || self.input.busy || self.hud.held || self.selection.busy || self.windowHint != nil else { return }
@@ -713,11 +714,19 @@ final class Controller: ObservableObject {
         if drawing {
             var swipe:Int?
             if case .space(let n) = state.gesture?.action { swipe = n; state.gesture = nil }
-            if state.gesture?.action != nil || input.busy { scrub = InkPalm() }
+            // An acquired cursor or a transient pose label is not a
+            // desktop action. Keep the motion history across either.
+            if state.gesture?.action != nil || driver.isDown || input.ownsZoom(at:frame.time) {
+                scrub = InkPalm()
+            }
             let motion = scrub.step(frame.hands,side:tracking.side,time:frame.time,swipe:swipe)
             switch motion {
             case .none: break
-            case .clear: ink.clear(); stopPen(frame.time)
+            case .clear:
+                ink.clear(); stopPen(frame.time)
+                input.cancel(); driver.park(); drawPointer?(nil)
+                minimizer.cancel(); windowHint = nil
+                return
             case .space(let n):
                 if !driver.isDown && !input.busy && state.gesture?.action == nil {
                     state.gesture = Feedback("Switch desktop",.space(n))

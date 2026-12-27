@@ -14,7 +14,7 @@ Use the question mark in Mac settings or the Windows tray menu to send feedback 
 
 ## Draw on screen
 
-Select **Draw** in the bottom-right panel. Paint freehand or choose an arrow, circle or square. Pinch the target, pull to adjust, then open slightly to finish. Scroll with a peace sign or use **Mouse** to click while keeping your marks visible. Scrub an open palm left, right, left to clear. [Drawing controls](Documentation/Gestures.md#draw-on-the-screen)
+Select **Draw** in the bottom-right panel. Paint freehand or choose an arrow, circle or square. Pinch the target, pull to adjust, then open slightly to finish. Scroll with a peace sign or use **Mouse** to click while keeping your marks visible. Wave either open hand left, right, left from the wrist to clear. **Undo** restores your marks. [Drawing controls](Documentation/Gestures.md#draw-on-the-screen)
 
 ## Windows 11 x64 beta
 
@@ -22,13 +22,13 @@ Select **Draw** in the bottom-right panel. Paint freehand or choose an arrow, ci
 
 The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in Fingermouse.
 
-This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.8.0-Windows-x64.exe` is `d6fe49622dd3af0310b9906ae26aa3851fe7af32ebd588cdb92c85a7090dd9b4`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52120296004)
+This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.8.1-Windows-x64.exe` is `f4f12bdd326c5c8d03a9396ed88cedaff66d3cee17ec88544a7ed2d52e17f314`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52124500281)
 
 ## macOS 14 and later
 
 [Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.8.0-macOS.zip` is `26d003940102894e6bdf4325e583309166417f50278695a56ca77ece3d7a7db8`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.8.1-macOS.zip` is `2cd3732480e861be3a407483be7fa829dbee158ced8acd063c4d609c6291d575`.
 
 Fingermouse was previously called HandRiot and HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
 
