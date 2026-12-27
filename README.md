@@ -1,20 +1,26 @@
 # HandRiot
 
-[![HandRiot — Gesture control for Mac](https://handriot.vercel.app/handriot.jpg)](https://handriot.vercel.app)
+[![HandRiot — Gesture control for Mac and Windows](https://handriot.vercel.app/handriot.jpg)](https://handriot.vercel.app)
 
 **Give your mouse the finger.** Scroll with a peace sign. Capture a rectangle with two pinches. Minimise a window with one very specific finger. Works with [Skydive](https://openai.com/index/meet-skydive/).
 
-Use your Mac with one hand in the air. Aim with the centre of your fist, pinch to click, scroll a window under the pointer, or flick an open palm to change desktops. A small, collapsible preview shows the joints Apple Vision is tracking.
+Aim with the centre of your fist, pinch to click, scroll the window under the pointer, or sweep an open palm to change desktops. Tracking runs locally. Neither app records camera footage or audio. The website handles sign-up separately. Both apps are open source under the MIT licence and can be built without an account.
 
-[Get HandRiot for Mac](https://handriot.vercel.app) · [Gesture guide](Documentation/Gestures.md) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
+[Download for your computer](https://handriot.vercel.app/) · [Report a problem](https://github.com/primateavatar/HandScroll/issues)
 
-HandRiot is free and open source under the MIT licence. It uses Swift, AppKit, SwiftUI, AVFoundation and Vision. Tracking runs on your Mac. The native app has no server connection, microphone input or video recording. The website handles sign-up separately from the app. You can also build from source without an account.
+## Windows 11 x64 beta
 
-## Try it
+[Get HandRiot 2.6 for Windows](https://handriot.vercel.app/#windows) · [Setup, gesture guide and build instructions](Windows/README.md)
 
-[Download HandRiot 2.5 for macOS](https://handriot.vercel.app/#download) · [Installation](https://handriot.vercel.app/#setup) · [Windows waitlist](https://handriot.vercel.app/#windows)
+The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in HandRiot.
 
-The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `HandRiot-2.5-macOS.zip` is `ed55b18c59f69e7b5eeb577223d50db1ad4ab3a0cb67ee03f5b08c4222528e0b`.
+This first beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `HandRiot-2.6-Windows-x64.exe` is `ca1f20773ef5e0d8f66625e7040125d0e489ba3adb2f1c0f4b6c8a28aa12ace7`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52055265234)
+
+## macOS 14 and later
+
+[Get HandRiot 2.5 for Mac](https://handriot.vercel.app/#mac) · [Mac gestures](Documentation/Gestures.md)
+
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `HandRiot-2.5-macOS.zip` is `ed55b18c59f69e7b5eeb577223d50db1ad4ab3a0cb67ee03f5b08c4222528e0b`.
 
 HandRiot 2.5 is the new name for HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
 
@@ -39,7 +45,7 @@ For tiny buttons, slow down nearby. A blue ring means you can pinch to hold the 
 
 Click the minus on the preview to fold it away. Click the hand on the upper slider to bring it back. The gear opens Settings and pauses desktop input. Practice is a safe place to test gestures. Use the pause button to stop the camera.
 
-## Build locally
+## Build locally on macOS
 
 Install Xcode or Apple’s Command Line Tools. Run these commands inside the repository.
 
@@ -54,4 +60,4 @@ Local builds use ad hoc signing by default. macOS can ask for fresh access when 
 
 ## Contributions
 
-Share a short reproduction, macOS version, hand selection and the expected gesture. Avoid posting personal video, credentials or private signing files. For gesture changes, add a replay case for the intended action and a nearby motion that should do nothing.
+Share a short reproduction, operating system version, hand selection and the expected gesture. Avoid posting personal video, credentials or private signing files. For gesture changes, add a replay case for the intended action and a nearby motion that should do nothing.

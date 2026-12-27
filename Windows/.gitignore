@@ -1,0 +1,11 @@
+/bin/
+/dist/
+/obj/
+/out/
+/stage/
+/logo.ico
+/*.tgz
+*.pfx
+*.cer
+*.msix
+*.exe
