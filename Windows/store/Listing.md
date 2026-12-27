@@ -16,6 +16,10 @@ Need a screenshot? Touch two pinches together and pull them apart. Release both 
 
 Hand tracking runs locally. HandRiot does not record video or audio, upload screenshots or require an in-app account. You can enable a shortcut for Skydive separately. Windows 11 x64, Microsoft Edge WebView2 Runtime and a webcam are required. Desktop controls target the primary screen.
 
+**Setup.png caption**
+
+Choose which hand to track, map your reach to the screen and customise the shortcuts.
+
 **Support** https://github.com/primateavatar/HandScroll/issues
 
 **Privacy** https://handriot.vercel.app/privacy.html

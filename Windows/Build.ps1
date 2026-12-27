@@ -43,6 +43,13 @@ if($p.ExitCode -ne 0 -or !(Test-Path $log) -or (Get-Content -Raw $log) -notmatch
     throw "App smoke failed $($p.ExitCode)"
 }
 Copy-Item "$env:TEMP/HandRiot-check.png" out/Setup.png
+$image=[Drawing.Image]::FromFile("$PSScriptRoot/out/Setup.png")
+try {
+    Write-Host "Store screenshot $($image.Width) x $($image.Height)"
+    if($image.Width -lt 1366 -or $image.Height -lt 768){throw 'Store screenshot is too small'}
+} finally {$image.Dispose()}
+Copy-Item store/Listing.md out/
+Copy-Item stage/Assets/Logo300.png out/
 $p=Start-Process "$install/unins000.exe" -ArgumentList '/VERYSILENT /NORESTART' -PassThru -Wait
 if($p.ExitCode -ne 0 -or (Test-Path "$install/HandRiot.exe")){throw "Uninstall failed"}
 [xml]$manifest=Get-Content store/AppxManifest.xml -Raw

@@ -91,6 +91,11 @@ namespace HandRiot {
                 web.WebMessageReceived+=Receive;
                 web.NavigationCompleted+=(s,e)=>{if(!e.IsSuccess&&!closing)Error("Local interface unavailable. "+e.WebErrorStatus);};
                 if(!smoke){shortcut=RegisterHotKey(Handle,1,0x4003,0x50);guard.Start();}
+                // Render the genuine setup UI at 2x for the desktop Store listing.
+                if(smoke){
+                    ClientSize=new Size(1560,1180);
+                    view.ZoomFactor=192.0/DeviceDpi;
+                }
                 web.Navigate(url);
             }catch(Exception e){Error(e.Message);}
         }
@@ -122,6 +127,7 @@ namespace HandRiot {
                     if(c.type=="check-setup"){
                         using(var file=File.Create(TestFile(".png")))
                             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
+                        view.ZoomFactor=1;
                         Tell("check-calibration");
                     }
                     if(c.type=="start"){LayoutApp(true);Tell("started");}
