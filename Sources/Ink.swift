@@ -276,7 +276,7 @@ private struct ScrubMotion {
     private(set) var passes = 0
     private(set) var turning = false
 
-    mutating func step(_ point:Point,at t:Double,travel:Double) -> Bool {
+    mutating func step(_ point:Point,at t:Double,travel:Double,fromCentre:Bool = false) -> Bool {
         if t <= last || t-last > 0.30 || (passes > 0 && t-began > 1.6) {
             self = ScrubMotion()
         }
@@ -284,7 +284,9 @@ private struct ScrubMotion {
         guard let peak else { self.peak = point; began = t; return false }
         let d = point-peak, length = point.distance(peak)
         if passes == 0 {
-            guard length >= travel else {
+            // A wrist wave often starts at rest between its two extremes.
+            // Accept a shorter lead-in, then require both full return legs.
+            guard length >= travel * (fromCentre ? 0.62 : 1) else {
                 if t-began > 0.50 { self.peak = point; began = t }
                 return false
             }
@@ -355,7 +357,7 @@ struct InkPalm {
             let wave = palm.step(h.palm,at:t,travel:travel)
             var flick = false
             if let f = h.scrubFingers {
-                flick = fingers.step(f,at:t,travel:travel*1.22)
+                flick = fingers.step(f,at:t,travel:travel*1.12,fromCentre:true)
             }
             if wave || flick {
                 self = InkPalm(); progress = 1; quietUntil = t+0.80
