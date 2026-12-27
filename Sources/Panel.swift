@@ -180,6 +180,16 @@ struct LaunchCard:View {
     }
 }
 
+enum SupportPage:String {
+    case feedback, updates
+    func open() {
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
+        if let address = URL(string:"https://handriot.vercel.app/support.html#\(rawValue)/mac/\(version)") {
+            NSWorkspace.shared.open(address)
+        }
+    }
+}
+
 struct Panel: View {
     @ObservedObject var model: Controller
     @State private var tab = 0
@@ -194,6 +204,13 @@ struct Panel: View {
                 Marble(diameter:23,target:false).frame(width:26,height:26)
                 Text("HandRiot").font(.system(size:17,weight:.semibold))
                 Spacer()
+                Menu {
+                    Button("Send feedback…") { SupportPage.feedback.open() }
+                    Button("Check for updates…") { SupportPage.updates.open() }
+                } label: {
+                    Image(systemName:"questionmark.circle").font(.system(size:17))
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                 .accessibilityLabel("Feedback and updates").help("Feedback and updates")
                 Button { model.toggleSettings() } label: {
                     Text("Done").fontWeight(.semibold).foregroundStyle(dusk)
                         .padding(.horizontal,18).padding(.vertical,7).background(mint,in:Capsule())

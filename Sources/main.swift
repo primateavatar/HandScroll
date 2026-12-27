@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bar.addItem(root)
         let menu = NSMenu()
         menu.addItem(withTitle:"Settings…",action:#selector(toggle),keyEquivalent:",").target = self
+        addSupportItems(to:menu)
         menu.addItem(withTitle:"Quit HandRiot",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         root.submenu = menu
         NSApp.mainMenu = bar
@@ -66,8 +67,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !model.calibrating {
             menu.addItem(withTitle:model.paused ? "Resume" : "Pause",action:#selector(pause),keyEquivalent:"").target = self
         }
+        addSupportItems(to:menu)
         return menu
     }
+    private func addSupportItems(to menu:NSMenu) {
+        menu.addItem(.separator())
+        menu.addItem(withTitle:"Send feedback…",action:#selector(feedback),keyEquivalent:"").target = self
+        menu.addItem(withTitle:"Check for updates…",action:#selector(updates),keyEquivalent:"").target = self
+        menu.addItem(.separator())
+    }
+    @objc private func feedback() { SupportPage.feedback.open() }
+    @objc private func updates() { SupportPage.updates.open() }
     @objc private func pause() { model.togglePause() }
     private func icon(_ symbol:String, _ state:String) {
         let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"HandRiot")
