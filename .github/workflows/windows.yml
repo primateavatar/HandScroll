@@ -1,0 +1,31 @@
+name: Windows desktop
+on:
+  push:
+    branches: [main, windows-preview]
+    paths: ['Windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify Windows SDK and offline assets
+        shell: pwsh
+        run: ./Windows/prepare.ps1
+      - name: Run gesture tests and package the desktop app
+        if: hashFiles('Windows/Build.ps1') != ''
+        shell: pwsh
+        run: ./Windows/Build.ps1
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('Windows/Build.ps1') != ''
+        with:
+          name: HandRiot-Windows-x64
+          path: Windows/out/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
