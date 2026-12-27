@@ -151,13 +151,13 @@ struct LaunchCard:View {
         return VStack(alignment:.leading,spacing:12) {
             HStack(spacing:9) {
                 Marble(diameter:23,target:false).frame(width:26,height:26)
-                Text("HandRiot").font(.system(size:17,weight:.semibold))
+                Text("Fingermouse").font(.system(size:17,weight:.semibold))
                 Spacer()
                 if waiting { ProgressView().controlSize(.small).accessibilityLabel(step.detail) }
                 else { Tool(symbol:"gearshape",name:"Settings",size:27) { model.toggleSettings() } }
             }
             if step != .warmingUp {
-                Text(locating ? "Already on? Add this copy of HandRiot to Accessibility." : step.detail)
+                Text(locating ? "Already on? Add this copy of Fingermouse to Accessibility." : step.detail)
                     .font(.system(size:13)).foregroundStyle(.white.opacity(0.86))
                     .lineSpacing(1.5).fixedSize(horizontal:false,vertical:true)
             }
@@ -184,7 +184,7 @@ enum SupportPage:String {
     case feedback, updates
     func open() {
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
-        if let address = URL(string:"https://handriot.vercel.app/support.html#\(rawValue)/mac/\(version)") {
+        if let address = URL(string:"https://fingermouse.vercel.app/support.html#\(rawValue)/mac/\(version)") {
             NSWorkspace.shared.open(address)
         }
     }
@@ -202,7 +202,7 @@ struct Panel: View {
         VStack(alignment:.leading,spacing:15) {
             HStack(spacing:9) {
                 Marble(diameter:23,target:false).frame(width:26,height:26)
-                Text("HandRiot").font(.system(size:17,weight:.semibold))
+                Text("Fingermouse").font(.system(size:17,weight:.semibold))
                 Spacer()
                 Menu {
                     Button("Send feedback…") { SupportPage.feedback.open() }
@@ -248,7 +248,7 @@ struct Panel: View {
                     Button("Pause") { model.togglePause() }
                 }
                 Spacer()
-                Button("Quit HandRiot") { NSApp.terminate(nil) }
+                Button("Quit Fingermouse") { NSApp.terminate(nil) }
             }.buttonStyle(.plain).foregroundStyle(.secondary)
         }
         .padding(19).frame(width:418).fixedSize(horizontal:false,vertical:true).glass(23)

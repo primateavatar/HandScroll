@@ -109,7 +109,7 @@ final class ShotOverlay {
     private let host = NSHostingView(rootView:ShotView(state:.hidden))
     private var timer:Timer?
     init() {
-        panel.title = "HandRiot selection"
+        panel.title = "Fingermouse selection"
         panel.backgroundColor = .clear; panel.isOpaque = false; panel.hasShadow = false
         panel.ignoresMouseEvents = true; panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false; panel.level = .popUpMenu
