@@ -27,13 +27,19 @@ The screenshot gesture works in all hand settings when enabled. Keep both hands 
 
 ## Draw on the screen
 
-Select **Draw** on the bottom-right panel. Aim with an L, pinch your thumb and index finger to paint, then open them to lift the brush. The ring previews the tip. While drawing, hand gestures only operate the canvas and its controls.
+Select **Draw** on the bottom-right panel. Aim with an L. Pinch to start a mark and separate your fingers slightly to finish it.
 
-Pinch and slide the thickness control from **2 to 32**. You can also drag it with a mouse. Choose lime, pink, cyan or white. The size and colour apply to the next stroke and are saved on this computer.
+**Freehand** lets you paint. Hold the end of a straight stroke still for about half a second to make an arrow. Close a loop to smooth it into a circle.
 
-Hold the end of a straight stroke still for about half a second to make an arrow. Keep moving to go back to freehand. Release a roughly circular loop to smooth it into a circle.
+**Arrow** pins the arrowhead where you pinch. Release for a quick arrow, turn your wrist in place to rotate it or pull the tail to set the direction and length. To point at the bottom-left corner, pinch there and pull up and right.
 
-Choose **Undo** for the last mark or hold an open palm still for 0.8 seconds to clear everything. **Fade 5s** makes marks temporary. **Done** clears the screen and restores mouse control. Ink stays in memory on the primary display and leaves documents unchanged.
+**Circle** and **Square** start at the centre. Pinch once to stamp a shape, or keep pinching and move away from the centre to resize it.
+
+**Mouse** lets you click or drag while the marks stay visible. With any tool, aim over a window and move a peace sign to scroll. The marks stay fixed on screen. You can still use the other enabled shortcuts.
+
+Pinch and slide the thickness control from **2 to 32**. You can also drag it with a mouse. Choose lime, pink, cyan or white. The size and colour apply to the next mark and are saved on this computer.
+
+Choose **Undo** for the last mark. To clear everything, scrub an open palm sideways three times in one quick motion, such as left, right, left. A single sweep still changes desktops when enabled. **Fade 5s** makes marks temporary. **Done** clears the screen and closes the tools. Ink stays in memory on the primary display and leaves documents unchanged.
 
 ## Build and verify
 

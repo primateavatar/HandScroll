@@ -49,11 +49,15 @@ namespace HandRiot {
         Rectangle selected;
         readonly Form host;
         InkWindow ink;
+        bool inkMouse;
         public Desktop(Form window){ host=window; }
         static int Pixel(double v,int size)=>(int)Math.Round(Math.Min(1,Math.Max(0,v))*size);
         void Release(){ if(held)held=!Send(Mouse(4)); }
-        public void Reset(){
+        void EndSelection(){
             Release(); selected=Rectangle.Empty; outline.Hide();
+        }
+        public void Reset(){
+            EndSelection();inkMouse=false;
             ink?.Dispose();ink=null;
         }
         public void StartInk(){
@@ -70,25 +74,31 @@ namespace HandRiot {
         }
         string Capture(Rectangle s) {
             var r=Rectangle.Intersect(s,selected);
-            Reset();
+            EndSelection();
             if(r.Width<32||r.Height<32)return "Selection too small";
             var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"HandRiot");
             Directory.CreateDirectory(folder);
             string name=Path.Combine(folder,"HandRiot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
             double old=host.Opacity;
             try {
+                ink?.Hide();
                 host.Opacity=0;
                 DwmFlush();
                 using(var picture=new Bitmap(r.Width,r.Height,PixelFormat.Format24bppRgb)){
                     using(var g=Graphics.FromImage(picture))g.CopyFromScreen(r.Location,Point.Empty,r.Size);
                     picture.Save(name,ImageFormat.Png);
                 }
-            } finally {host.Opacity=old;}
+            } finally {host.Opacity=old;ink?.Show();}
             return "Saved · Pictures / HandRiot";
         }
         public string Act(Command c) {
-            // Ink commands and desktop commands cannot run in the same mode.
-            if(ink!=null){ink.Accept(c);return null;}
+            // Native guard as well as gesture arbitration. Only Mouse can
+            // depress the primary button, even if a stale tap arrives.
+            if(ink!=null){
+                if(c.type=="inkMode"){Release();inkMouse=c.text=="mouse";return null;}
+                if(c.type.StartsWith("ink")){ink.Accept(c);return null;}
+                if(!inkMouse&&(c.type=="click"||c.type=="down"))return null;
+            }
             var s=Screen.PrimaryScreen.Bounds;
             var front=GetForegroundWindow();
             switch(c.type){
@@ -111,7 +121,7 @@ namespace HandRiot {
                 case "out": Chord(0x11,0xBD);break;
                 case "voice": Chord(0x11,0x12,0x53);break;
                 case "frame": Preview(c,s);break;
-                case "cancel": Reset();break;
+                case "cancel": EndSelection();break;
                 case "capture": return Capture(s);
             }
             return null;

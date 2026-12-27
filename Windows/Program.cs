@@ -71,7 +71,7 @@ namespace HandRiot {
             FormBorderStyle=hud?FormBorderStyle.None:FormBorderStyle.FixedSingle;
             TopMost=hud;
             ClientSize=new Size(Math.Min((int)((draw?300:hud?234:780)*scale),a.Width-12),
-                Math.Min((int)((draw?150:hud?136:590)*scale),a.Height-52));
+                Math.Min((int)((draw?194:hud?136:590)*scale),a.Height-52));
             Location=hud?new Point(a.Right-Width-14,a.Bottom-Height-14):
                 new Point(a.Left+(a.Width-Width)/2,a.Top+(a.Height-Height)/2);
         }

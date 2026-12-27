@@ -30,12 +30,24 @@ namespace HandRiot {
             public Color color; public float width;
             public List<PointF> points=new List<PointF>();
             public bool arrow; public RectangleF circle; public long end;
+            public string tool;
+            public void Adjust(Command c,float scale){
+                if(tool=="arrow"){
+                    arrow=true;
+                    if(points.Count==1)points.Add(points[0]);
+                    points[0]=new PointF((float)c.w*scale,(float)c.h*scale);
+                }else{
+                    float r=(float)c.w*scale;var p=points[0];
+                    circle=new RectangleF(p.X-r,p.Y-r,r*2,r*2);
+                }
+            }
             public void Paint(Graphics g,float alpha) {
                 if(alpha<=0||points.Count==0)return;
                 using(var path=new GraphicsPath()){
                     var a=points[0]; var b=points[points.Count-1];
-                    bool dot=points.Count==1;
-                    if(!circle.IsEmpty)path.AddEllipse(circle);
+                    bool dot=points.Count==1&&circle.IsEmpty;
+                    if(tool=="square")path.AddRectangle(circle);
+                    else if(!circle.IsEmpty)path.AddEllipse(circle);
                     else if(arrow&&!dot){
                         float x=b.X-a.X,y=b.Y-a.Y, d=(float)Math.Sqrt(x*x+y*y);
                         float scale=Math.Min(.39f,Math.Max(21,width*3.1f)/Math.Max(1,d));
@@ -101,7 +113,7 @@ namespace HandRiot {
             Render();Show(hud);timer.Start();
         }
         void Finish(bool keep){
-            if(current!=null&&(keep||current.points.Count>1)){
+            if(current!=null&&(keep||(current.tool==null&&current.points.Count>1))){
                 current.end=clock.ElapsedMilliseconds;strokes.Add(current);dirty=true;
                 if(strokes.Count>100)strokes.RemoveAt(0);
             }
@@ -117,10 +129,16 @@ namespace HandRiot {
                     fade=c.text=="fade";dirty=true;break;
                 case "inkHover":tip=p;break;
                 case "inkBegin":
-                    tip=p;current=new Stroke{color=color,width=width*scale};current.points.Add(p);break;
+                    tip=p;current=new Stroke{color=color,width=width*scale};current.points.Add(p);
+                    if(c.text=="arrow"||c.text=="circle"||c.text=="square"){
+                        current.tool=c.text;current.Adjust(c,scale);
+                    }
+                    break;
                 case "inkMove":
                     if(current==null)return;
-                    tip=p;current.arrow=c.text=="arrow";
+                    tip=p;
+                    if(current.tool!=null){current.Adjust(c,scale);break;}
+                    current.arrow=c.text=="arrow";
                     var last=current.points[current.points.Count-1];
                     if(Math.Pow(last.X-p.X,2)+Math.Pow(last.Y-p.Y,2)>=1.21*scale*scale){
                         if(current.points.Count>=4096)for(int i=current.points.Count-1;i>=1;i-=2)current.points.RemoveAt(i);
