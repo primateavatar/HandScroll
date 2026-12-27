@@ -103,7 +103,7 @@ struct CompactHUD:View {
                         }.foregroundStyle(mint).frame(width:48,height:64)
                          .background(dusk.opacity(0.92),in:RoundedRectangle(cornerRadius:17))
                     }.buttonStyle(.plain).disabled(!model.live)
-                     .help("Pinch to draw · hold a line for an arrow · open your palm to clear")
+                     .help("Pinch to draw · choose a shape · scrub with an open palm to clear")
                     controls
                 }
             }.accessibilityElement(children:.contain).accessibilityLabel("Fingermouse " + model.status)

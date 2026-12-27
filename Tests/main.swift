@@ -1409,17 +1409,51 @@ func verifyInk() {
     expect(input([closed]) == .begin(aim),"Pen starts at the visible pre-pinch point")
     guard case .move(let p) = input([hand(0.565,true)]) else { expect(false,"Pen moves"); return }
     expect(p.x > aim.x+60,"Pen moves immediately without the mouse drag delay")
-    _ = input([hand(0.565)])
-    expect(input([hand(0.565)]) == .lift,"Open fingers end a stroke")
+    var part = hand(0.565,true)
+    part.gap = 0.176
+    guard case .move = input([part]) else { expect(false,"Noise keeps pen down"); return }
+    part.gap = 0.225
+    expect(input([part]) == .lift,"Small opening lifts on the first frame below mouse press")
+    guard case .hover = input([part]) else { expect(false,"No re-trigger while barely apart"); return }
+    guard case .begin = input([closed]) else { expect(false,"Re-pinch without spreading fingers"); return }
+    expect(input([hand(0.565)]) == .lift,"Open fingers end a stroke immediately")
     var other = closed; other.side = .right
     _ = input([hand()]); _ = input([closed])
     expect(input([other]) == .lost && input([closed]) == .lost,"A second hand cannot inherit a stroke")
     _ = input([hand()]); _ = input([closed])
     expect(input([closed],0.3) == .lost,"Lost frames cannot bridge two strokes")
-    var palm = openPalm; palm.side = .left
-    var clears = 0
-    for _ in 0..<35 { if input([palm]) == .clear { clears += 1 } }
-    expect(clears == 1,"A deliberate open palm clears once per hold")
+    func wave(_ xs:[Double],swipe:Bool = true) -> [InkPalm.Result] {
+        var scrub = InkPalm(), result:[InkPalm.Result] = []
+        for (i,x) in xs.enumerated() {
+            var palm = pose(x); palm.side = .left
+            let action = scrub.step([palm],side:.left,time:Double(i)*0.04,swipe:swipe && i == 4 ? -1 : nil)
+            if action != .none { result.append(action) }
+        }
+        return result
+    }
+    let pass = (0...5).map { 0.4+Double($0)*0.04 }
+    let back = Array(pass.reversed())
+    expect(wave(Array(repeating:0.5,count:42),swipe:false).isEmpty,"Holding a palm never clears")
+    expect(wave(pass+back+pass+back) == [.clear],"Scrub clears once without switching Spaces")
+    expect(wave(back+pass+back,swipe:false) == [.clear],"Reverse scrub works with swipes disabled")
+    expect(wave(pass+back).isEmpty,"A rebound cancels a swipe without clearing")
+    expect(wave(pass+Array(repeating:0.60,count:12)) == [.space(-1)],"A one-way swipe still switches desktop")
+    expect(wave((0..<38).map { 0.5+0.008*sin(Double($0)) },swipe:false).isEmpty,"Palm jitter never erases")
+    var interactions = Interaction()
+    let focus = Point(0.83,0.21)
+    func gesture(_ hands:[Hand]) -> InteractionFrame {
+        t += 0.04
+        return interactions.step(hands,time:t,aspect:1,current:focus,annotating:true)
+    }
+    for _ in 0..<8 { _ = gesture([hand()]) }
+    let scroll = gesture([peaceHand(0.5,0.405,side:.left)])
+    expect(scroll.cursor.position == focus && scroll.cursor.phase == .scrolling,"V scroll targets the pen")
+    if case .scroll = gesture([peaceHand(0.5,0.445,side:.left)]).gesture?.action {
+        expect(true,"V scroll moves immediately during drawing")
+    } else { expect(false,"Wheel passed to desktop while drawing") }
+    for _ in 0..<8 { _ = gesture([hand()]) }
+    let clicks = (0..<15).flatMap { i in gesture([i<12 ? closed : hand()]).cursor.events }
+    expect(clicks.allSatisfy { if case .move = $0 { return true };return false },"No desktop press, click or drag on ink release")
     let board = InkBoard(), origin = Point(600,500)
     @discardableResult func send(_ event:InkEvent) -> InkTool? {
         t += 0.04; return board.accept(event,origin:origin,time:t)
@@ -1440,6 +1474,28 @@ func verifyInk() {
     board.undo(); expect(board.strokes.count == 1,"Undo removes one stroke")
     board.fade = true; board.expire(t+6)
     expect(board.strokes.isEmpty,"Timed ink disappears after five seconds")
+    for mode in InkMode.allCases {
+        let p = Point(origin.x+30+60*Double(mode.rawValue),origin.y+145)
+        send(.begin(p)); expect(send(.lift) == .mode(mode),"HUD selects tool by pinch")
+    }
+    let target = Point(12,690), size = Point(1024,710)
+    var arrow = InkStroke(target,InkStyle(),0,mode:.arrow,display:size)
+    let tail = arrow.points[0]
+    expect(arrow.shape == .arrow && tail.x > target.x && tail.y < target.y && arrow.points.last == target,"Arrow points to bottom-left on tap")
+    arrow.move(target,0.1,rotation:0.3)
+    expect(arrow.points.first != tail && arrow.points.last == target,"Wrist rotates around the fixed arrowhead")
+    arrow.move(Point(256,381),0.2)
+    expect(arrow.points == [Point(256,381),target],"Pull the tail to size and direct an arrow")
+    board.mode = .circle; board.fade = false
+    send(.begin(Point(150,100)));send(.move(Point(180,140)));send(.lift)
+    board.mode = .square
+    send(.begin(Point(240,150)));send(.move(Point(190,165)));send(.lift)
+    expect(board.strokes.map{$0.shape} == [.circle(Point(150,100),50),.square(Point(240,150),50)],"Resize centred circle and square")
+    send(.begin(target)); send(.lost)
+    expect(board.strokes.count == 2,"No phantom shape on lost hand")
+    board.mode = .mouse
+    send(.begin(target));send(.lift)
+    expect(board.strokes.count == 2,"Mouse mode retains annotations without new marks")
     var line = InkStroke(Point(30,70),InkStyle(),0)
     line.move(Point(110,72),0.1);line.move(Point(194,70),0.2)
     line.move(Point(194,70),0.54)
@@ -1458,6 +1514,10 @@ func verifyInk() {
     else { expect(false,"Circle recognition") }
     let ctx = CGContext(data:nil,width:310,height:230,bitsPerComponent:8,bytesPerRow:310*4,space:CGColorSpaceCreateDeviceRGB(),
                         bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    board.strokes[1].paint(ctx,opacity:1)
+    let border = ctx.data!.assumingMemoryBound(to:UInt8.self)
+    expect(border[(80*310+190)*4+3] > 200 && border[(80*310+240)*4+3] == 0,"Square has a transparent centre")
+    ctx.clear(CGRect(x:0,y:0,width:310,height:230))
     circle.paint(ctx,opacity:1)
     let pixels = ctx.data!.assumingMemoryBound(to:UInt8.self)
     expect(pixels[(120*310+198)*4+3] > 220 && pixels[(120*310+120)*4+3] == 0,
@@ -1466,4 +1526,32 @@ func verifyInk() {
     expect(board.tip == nil && board.active == nil && board.strokes.isEmpty,"Leaving Draw drops all temporary ink")
 }
 verifyInk()
+// Drive recogniser and palm gate together. Dispatch no OS actions.
+for fps in [15, 24, 30, 60] {
+  for mirrored in [-1.0,1.0] {
+    for kind in ["swipe","scrub","jitter","brake"]{
+      var palm = InkPalm()
+      var input = Interaction()
+      var events = [InkPalm.Result]()
+      let n = Int(round(0.24*Double(fps)))
+      for i in 0...n*5 {
+        let t = Double(i)/Double(fps)
+        let segment = min(kind=="scrub" ? 3 : kind=="brake" ? 2 : 1,Double(i)/Double(n))
+        let u = (segment < 1 ? segment : segment < 2 ? 2-segment : segment-2)
+        let x = 0.72 + mirrored*(kind=="jitter" ? sin(t*50)*0.022 : 0.23*u)
+        let hand = Hand(palm:Point(x,0.48+sin(t*9)*0.014),scale:0.17,grip:Point(x,0.61),gap:0.75,open:true,victory:false,pointing:false,side:.left)
+        var frame = input.step([hand],time:t,aspect:1.6,tracking:Tracking(side:.left),annotating:true)
+        var swipe:Int?
+        if case .space(let s) = frame.gesture?.action { swipe=s;frame.gesture=nil }
+        if frame.gesture?.action != nil || input.busy { palm=InkPalm() }
+        let result=palm.step([hand],side:.left,time:t,swipe:swipe)
+        if result != .none { events.append(result) }
+        precondition(frame.cursor.events.isEmpty)
+      }
+      let expected:[InkPalm.Result] = kind=="swipe" ? [.space(mirrored > 0 ? -1:1)] : kind=="scrub" ? [.clear] : []
+      expect(events == expected,"Draw \(kind) at \(fps) fps in direction \(mirrored)")
+    }
+  }
+}
+
 print("\(passed) checks passed. No system input posted.")

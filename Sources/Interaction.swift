@@ -27,6 +27,7 @@ struct Interaction {
     private var pinchZoom = Recognizer()
     private var page: PeaceScroll?
     var scrollingPage:Bool { page != nil }
+    func ownsZoom(at t:Double) -> Bool { t-zoomSeen < 0.24 }
     private var minimize = MinimizeHold()
     // A short stationary middle tap after aiming owns a context click.
     // Zoom, loss of tracking or travel permanently cancels the tap.
@@ -155,7 +156,8 @@ struct Interaction {
     mutating func step(_ input:[Hand], time t:Double, aspect:Double,
                        tracking:Tracking = Tracking(), options:Options = Options(),
                        profile:Calibration = Calibration(), gain:Double = 1, hold:Double = 0.30,
-                       precision:Bool = false, current:Point? = nil, stability:Stability = .balanced, assist:((Point)->AssistedAim)? = nil) -> InteractionFrame {
+                       precision:Bool = false, current:Point? = nil, stability:Stability = .balanced, assist:((Point)->AssistedAim)? = nil,
+                       annotating:Bool = false) -> InteractionFrame {
         guard aspect.isFinite, aspect > 0, t.isFinite, profile.valid else {
             let release = pointer.cancel(); cancel()
             return InteractionFrame(cursor:release)
@@ -207,7 +209,8 @@ struct Interaction {
             let candidate:Hand?
             if let owner = pointer.active ?? middleHand { candidate = follow(hands,owner) }
             else { candidate = hands.filter { $0.victory }.max { $0.scale < $1.scale } }
-            if let h = candidate, h.victory, let focus = pointer.position ?? anchor ?? current {
+            let focus = annotating ? current ?? pointer.position : pointer.position ?? anchor ?? current
+            if let h = candidate, h.victory, let focus {
                 _ = pointer.cancel()
                 target = nil; secondary = nil; middleHand = nil; anchor = nil
                 gestures.resetTracking(); pinchZoom.resetTracking()
@@ -277,6 +280,12 @@ struct Interaction {
         if !pointer.isDown, let owner = pointer.active, follow(hands,owner)?.surfer == true {
             _ = pointer.cancel()
             target = nil
+        }
+        // The pen owns all ordinary index pinches, including unmatched
+        // contacts after loss of tracking. No virtual click may be armed.
+        if annotating && hands.contains(where:{ $0.gap < profile.press }) {
+            _ = pointer.cancel(); target = nil
+            return InteractionFrame()
         }
         let owner = pointer.active
         let state = pointer.step(hands,time:t,aspect:aspect,side:side,gain:gain,hold:hold,profile:profile,precision:precision,stability:stability,assist:assist)
