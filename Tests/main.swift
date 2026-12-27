@@ -1388,4 +1388,82 @@ func checkPNG23() throws {
     expect((try? RegionCapture.save(image,in:file)) == nil,"Write failure cannot report a saved screenshot")
 }
 try checkPNG23()
+// Draw mode receives synthetic camera frames. It has no mouse driver.
+func verifyInk() {
+    var pen = InkTracker()
+    var t = 0.0
+    func input(_ hands:[Hand],_ dt:Double=0.04) -> InkEvent {
+        t += dt
+        return pen.step(hands,time:t,aspect:1,size:Point(1001,701),side:.left,profiles:Profiles(),
+                        gain:1,precision:false,stability:.off)
+    }
+    func hand(_ x:Double = 0.5, _ pinched:Bool = false) -> Hand {
+        var h = pose(x,0.405,pinched)
+        h.side = .left; h.pointing = !pinched; h.open = false
+        h.grip = h.palm; h.gap = pinched ? 0.1 : 0.85
+        return h
+    }
+    let closed = hand(0.505,true)
+    expect(input([closed]) == .lost,"Held pinch cannot mark on Draw entry")
+    guard case .hover(let aim) = input([hand()]) else { expect(false,"Pen aims"); return }
+    expect(input([closed]) == .begin(aim),"Pen starts at the visible pre-pinch point")
+    guard case .move(let p) = input([hand(0.565,true)]) else { expect(false,"Pen moves"); return }
+    expect(p.x > aim.x+60,"Pen moves immediately without the mouse drag delay")
+    _ = input([hand(0.565)])
+    expect(input([hand(0.565)]) == .lift,"Open fingers end a stroke")
+    var other = closed; other.side = .right
+    _ = input([hand()]); _ = input([closed])
+    expect(input([other]) == .lost && input([closed]) == .lost,"A second hand cannot inherit a stroke")
+    _ = input([hand()]); _ = input([closed])
+    expect(input([closed],0.3) == .lost,"Lost frames cannot bridge two strokes")
+    var palm = openPalm; palm.side = .left
+    var clears = 0
+    for _ in 0..<35 { if input([palm]) == .clear { clears += 1 } }
+    expect(clears == 1,"A deliberate open palm clears once per hold")
+    let board = InkBoard(), origin = Point(600,500)
+    @discardableResult func send(_ event:InkEvent) -> InkTool? {
+        t += 0.04; return board.accept(event,origin:origin,time:t)
+    }
+    send(.begin(Point(656,520)))
+    expect(board.style.width == 2,"Minimum brush width")
+    send(.move(Point(749,520)))
+    expect(board.style.width == 17,"Thickness follows the pinch")
+    send(.move(Point(1110,240))); send(.lift)
+    expect(board.style.width == 32 && board.strokes.isEmpty,"A slider grab stays captured off the HUD")
+    send(.begin(Point(120,120))); send(.move(Point(845,605)))
+    expect(send(.lift) == nil && board.strokes.count == 1,"Crossing Done while drawing does not exit")
+    send(.begin(Point(844,607))); expect(send(.lift) == .done,"A deliberate pinch on Done exits")
+    send(.begin(Point(722,602))); send(.lost)
+    expect(board.strokes.count == 1 && board.tool == nil,"Losing a control never activates it")
+    board.style.width = 3; send(.begin(Point(100,60))); send(.lift)
+    expect(board.strokes.map{$0.style.width} == [32,3],"Existing marks keep their own width and a tap makes a dot")
+    board.undo(); expect(board.strokes.count == 1,"Undo removes one stroke")
+    board.fade = true; board.expire(t+6)
+    expect(board.strokes.isEmpty,"Timed ink disappears after five seconds")
+    var line = InkStroke(Point(30,70),InkStyle(),0)
+    line.move(Point(110,72),0.1);line.move(Point(194,70),0.2)
+    line.move(Point(194,70),0.54)
+    expect(line.shape == .free,"Ordinary line stays freehand")
+    line.move(Point(196,70),0.7)
+    expect(line.shape == .arrow,"Holding a straight stroke adds an arrowhead")
+    line.move(Point(248,120),0.74)
+    expect(line.shape == .free,"Continuing restores freehand")
+    var circle = InkStroke(Point(200,120),InkStyle(),0)
+    for i in 1...30 {
+        let a = Double(i)*Double.pi/15
+        circle.move(Point(120+80*cos(a),120+76*sin(a)),Double(i)/30)
+    }
+    circle.finish(1)
+    if case .circle(_,let r) = circle.shape { expect(abs(r-78)<2,"Closed loop snaps to a circle") }
+    else { expect(false,"Circle recognition") }
+    let ctx = CGContext(data:nil,width:310,height:230,bitsPerComponent:8,bytesPerRow:310*4,space:CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    circle.paint(ctx,opacity:1)
+    let pixels = ctx.data!.assumingMemoryBound(to:UInt8.self)
+    expect(pixels[(120*310+198)*4+3] > 220 && pixels[(120*310+120)*4+3] == 0,
+           "Native paint draws an opaque rim and leaves the desktop transparent")
+    board.reset()
+    expect(board.tip == nil && board.active == nil && board.strokes.isEmpty,"Leaving Draw drops all temporary ink")
+}
+verifyInk()
 print("\(passed) checks passed. No system input posted.")

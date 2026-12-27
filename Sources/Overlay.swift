@@ -90,10 +90,24 @@ struct CompactHUD:View {
         return model.paused ? "play.fill" : "pause.fill"
     }
     var body:some View {
-        VStack(spacing:0) {
-            if model.showMonitor { HandMonitor(model:model) }
-            controls
-        }.accessibilityElement(children:.contain).accessibilityLabel("Fingermouse " + model.status)
+        if model.drawing {
+            BrushHUD(model:model)
+        } else {
+            VStack(alignment:.trailing,spacing:0) {
+                if model.showMonitor { HandMonitor(model:model) }
+                HStack(spacing:4) {
+                    Button { model.startDrawing() } label: {
+                        VStack(spacing:4) {
+                            Image(systemName:"pencil.tip").font(.system(size:18,weight:.semibold))
+                            Text("Draw").font(.system(size:11,weight:.semibold))
+                        }.foregroundStyle(mint).frame(width:48,height:64)
+                         .background(dusk.opacity(0.92),in:RoundedRectangle(cornerRadius:17))
+                    }.buttonStyle(.plain).disabled(!model.live)
+                     .help("Pinch to draw · hold a line for an arrow · open your palm to clear")
+                    controls
+                }
+            }.accessibilityElement(children:.contain).accessibilityLabel("Fingermouse " + model.status)
+        }
     }
     private var controls:some View {
         ZStack {

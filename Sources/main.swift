@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: NSPanel!
     private lazy var cursor = CursorHalo()
     private lazy var shots = ShotOverlay()
+    private lazy var inkOverlay = InkOverlay()
     private var hidingHUD = false
     private var presentation:Surface?
     private var deferredLayout = false
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.shots.update(state)
         }
         model.resize = { [weak self] in self?.scheduleLayout() }
+        model.showInk = { [weak self] board, rect in self?.inkOverlay.update(board,rect) }
         model.showOnCurrentSpace = { [weak self] in
             guard let self else { return }
             self.scheduleLayout()
@@ -63,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationDockMenu(_ sender:NSApplication) -> NSMenu? {
         let menu = NSMenu()
+        if model.live {
+            menu.addItem(withTitle:model.drawing ? "Done drawing" : "Draw",action:#selector(drawMode),keyEquivalent:"").target = self
+        }
         menu.addItem(withTitle:model.settingsOpen ? "Done" : "Settings…",action:#selector(toggle),keyEquivalent:"").target = self
         if !model.calibrating {
             menu.addItem(withTitle:model.paused ? "Resume" : "Pause",action:#selector(pause),keyEquivalent:"").target = self
@@ -79,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func feedback() { SupportPage.feedback.open() }
     @objc private func updates() { SupportPage.updates.open() }
     @objc private func pause() { model.togglePause() }
+    @objc private func drawMode() { if model.drawing { model.endDrawing() } else { model.startDrawing() } }
     private func icon(_ symbol:String, _ state:String) {
         let img = NSImage(systemSymbolName:symbol,accessibilityDescription:"Fingermouse")
         img?.isTemplate = true
@@ -127,14 +133,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let content = panel.contentView else { return }
         let frame:NSRect
         model.railGeometry = nil
+        model.inkTools = .zero
         if mode == .guide {
             frame = screen.frame
         } else {
-            let width = mode == .settings ? 418.0 : (mode == .prompt ? LaunchCard.width : Rails.width)
-            let height = mode != .hud ? min(bounds.height,ceil(content.fittingSize.height)) : Rails.height + (model.showMonitor ? HandMonitor.height : 0)
+            let width = mode == .settings ? 418.0 : (mode == .prompt ? LaunchCard.width : InkTool.width)
+            let height = mode != .hud ? min(bounds.height,ceil(content.fittingSize.height)) :
+                (model.drawing ? InkTool.height : Rails.height + (model.showMonitor ? HandMonitor.height : 0))
             frame = NSRect(x:bounds.maxX-width,y:bounds.minY,width:width,height:height)
-            if mode == .hud {
-                model.railGeometry = Rails(origin:Point(frame.minX-screen.frame.minX,screen.frame.maxY-frame.minY-Rails.height),
+            if mode == .hud && model.drawing {
+                model.inkTools = CGRect(x:frame.minX-screen.frame.minX,y:screen.frame.maxY-frame.maxY,width:width,height:height)
+            } else if mode == .hud {
+                model.railGeometry = Rails(origin:Point(frame.maxX-Rails.width-screen.frame.minX,screen.frame.maxY-frame.minY-Rails.height),
                                            display:Point(screen.frame.width,screen.frame.height))
             }
         }

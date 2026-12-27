@@ -1,4 +1,4 @@
-# Fingermouse 2.5.2
+# Fingermouse 2.7.0
 
 Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
@@ -7,6 +7,16 @@ On first use, follow the single action shown. Choose your hand and click **Calib
 Extend your thumb and index in an L. Steer with the centre of your fist. Pinch thumb to index and release to click. Make a peace sign and move up or down to scroll.
 
 The gear or menu bar icon opens Settings and suspends desktop input. Choose **Done** to return. Use the pause button to stop the camera, then **Resume** to turn it back on. A lock stays in effect until you unlock.
+
+## Draw on the screen
+
+Select **Draw** on the bottom-right panel. Aim with an L, pinch your thumb and index finger to paint, then open them to lift the brush. The ring previews the tip. While drawing, hand gestures only operate the canvas and its controls.
+
+Pinch and slide the thickness control from **2 to 32**. You can also drag it with a mouse. Choose lime, pink, cyan or white. The size and colour apply to the next stroke and are saved on this computer.
+
+Hold the end of a straight stroke still for about half a second to make an arrow. Keep moving to go back to freehand. Release a roughly circular loop to smooth it into a circle.
+
+Choose **Undo** for the last mark or hold an open palm still for 0.8 seconds to clear everything. **Fade 5s** makes marks temporary. **Done** clears the screen and restores mouse control. Ink stays in memory on the primary display and leaves documents unchanged.
 
 ## Take a screenshot
 
