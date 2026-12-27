@@ -22,7 +22,7 @@ Choose which hand to track, map your reach to the screen and customise the short
 
 **Support** https://github.com/primateavatar/HandScroll/issues
 
-**Privacy** https://fingermouse.vercel.app/privacy.html
+**Privacy** https://fingermouse.app/privacy.html
 
 **Certification notes**
 

@@ -1,6 +1,6 @@
 # Fingermouse for Windows 11 x64
 
-[Download for Windows](https://fingermouse.vercel.app/#windows) · [Send feedback](https://fingermouse.vercel.app/support.html#feedback/win) · [Check for updates](https://fingermouse.vercel.app/support.html#updates/win)
+[Download for Windows](https://fingermouse.app/#windows) · [Send feedback](https://fingermouse.app/support.html#feedback/win) · [Check for updates](https://fingermouse.app/support.html#updates/win)
 
 Fingermouse uses your webcam to control the primary display. The beta targets Windows 11 x64 with the Microsoft Edge WebView2 Runtime. This direct installer is unsigned and Windows may flag or block it. Keep Windows security protections enabled. The Mac build uses a separate installer.
 
