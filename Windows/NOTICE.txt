@@ -1,0 +1,12 @@
+HandRiot for Windows 2.6
+Copyright 2026 HandScroll contributors. MIT, see LICENSE.txt.
+
+MediaPipe Tasks Vision 0.10.21 and Hand Landmarker float16 v1
+Copyright The MediaPipe Authors. Distributed under Apache License 2.0.
+https://github.com/google-ai-edge/mediapipe
+https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker
+
+Microsoft Edge WebView2 SDK 1.0.3537.50
+Copyright Microsoft Corporation. Distributed under the Microsoft WebView2 SDK licence.
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3537.50/License
+WebView2 Runtime is a separate Microsoft system component.

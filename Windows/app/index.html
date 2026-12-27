@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' blob:; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>HandRiot</title>
+<link rel="stylesheet" href="style.css"><script type="module" src="main.js"></script></head>
+<body>
+<video muted playsinline hidden></video>
+<main>
+<header><img src="mark.svg" width="35" height="35" alt="">HandRiot<span class="tag">WINDOWS BETA</span><button id="quit">Quit</button></header>
+<section>
+<div id="guide">
+<div id="intro">
+<p class="eyebrow">YOUR CAMERA · YOUR COMPUTER</p>
+<h1>Look, Ma.<br><i>No mouse.</i></h1>
+<p id="info">Choose your hand. We’ll map four comfortable corners to your screen.</p>
+<div role="group" aria-label="Control hand" id="choices"><button data-hand="left">Left</button><button data-hand="right">Right</button><button data-hand="either">Either</button><button data-hand="both">Both</button></div>
+</div>
+<div id="cal" hidden><p class="eyebrow" id="step"></p><h2 id="corner"></h2><p>Extend your thumb and index like an L. Move your fist to this corner of your comfortable reach and hold still.</p><progress max="1" value="0"></progress></div>
+<p id="error" role="alert"></p>
+<div class="actions"><button class="primary" id="start" disabled>Loading…</button><button id="again" hidden>Calibrate</button></div>
+</div>
+<div id="panel">
+<div id="story"><img src="mark.svg" width="92" height="92" alt=""><h3>Move your fist to aim</h3><p>Pinch to click. Hold to drag.<br>Make a peace sign to scroll.</p></div>
+<canvas width="540" height="450" hidden></canvas>
+<strong id="feedback"></strong>
+</div>
+</section>
+<details><summary>Settings &amp; gestures</summary>
+<div class="options"><label>Pointer speed <input type="range" id="speed" min="0.65" max="1.6" step=".05"></label>
+<label>Scroll speed <input type="range" id="scroll" min=".35" max="2.5" step=".05"></label>
+<label><input type="checkbox" id="shots"> Two-hand screenshots</label>
+<label><input type="checkbox" id="swipe"> Swipe desktops</label>
+<label><input type="checkbox" id="minimise"> Middle finger to minimise</label>
+<label><input type="checkbox" id="voice"> Skydive shortcut · Ctrl + Alt + S</label></div>
+<p>For Skydive, assign Ctrl + Alt + S to its shortcut first. Hold out your thumb and little finger for half a second.</p>
+<p>Double-pinch for a double-click. Raise the other three fingers while pinching to right-click. Swipe with an open palm to switch desktops.</p>
+<p>Touch two pinches together, pull them apart and open both to save a PNG in Pictures / HandRiot. In Both mode, start far apart and change the distance to zoom.</p>
+<p>Camera frames stay on this computer. Only the outlined region is saved when you take a screenshot. Desktop control is for the primary display.</p>
+</details>
+<footer><span>●</span> Local tracking <b id="key">Ctrl + Alt + P to pause</b></footer>
+</main>
+<aside><div id="mini"></div><output id="status" aria-live="polite"></output><div><button id="pause">Pause</button><button id="settings">Settings</button></div></aside>
+</body></html>

@@ -1,0 +1,126 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace HandRiot {
+    sealed class Command {
+        public string type {get;set;}
+        public string text {get;set;}
+        public double x {get;set;}
+        public double y {get;set;}
+        public double w {get;set;}
+        public double h {get;set;}
+        public int delta {get;set;}
+    }
+
+    // Only known actions cross the local UI boundary. No arbitrary keys, paths or commands.
+    sealed class Desktop : IDisposable {
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] data, int size);
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
+        [StructLayout(LayoutKind.Explicit, Size=40)] // INPUT, x64
+        struct Input {
+            [FieldOffset(0)] public uint kind;
+            [FieldOffset(8)] public ushort vk;
+            [FieldOffset(12)] public uint keyFlags;
+            [FieldOffset(16)] public int wheel;
+            [FieldOffset(20)] public uint mouseFlags;
+        }
+        static Input Mouse(uint flags,int delta=0)=>new Input{mouseFlags=flags,wheel=delta};
+        static bool Send(params Input[] events)=>SendInput((uint)events.Length,events,40)==events.Length;
+        static void Chord(params int[] keys) {
+            var events=new Input[keys.Length*2];
+            for(int i=0;i<keys.Length;i++){
+                if(GetAsyncKeyState(keys[i])<0)return;
+                events[i]=new Input{kind=1,vk=(ushort)keys[i]};
+                events[events.Length-i-1]=new Input{kind=1,vk=(ushort)keys[i],keyFlags=2};
+            }
+            Send(events);
+        }
+
+        bool held;
+        readonly Frame outline=new Frame();
+        Rectangle selected;
+        readonly Form host;
+        public Desktop(Form window){ host=window; }
+        static int Pixel(double v,int size)=>(int)Math.Round(Math.Min(1,Math.Max(0,v))*size);
+        void Release(){ if(held)held=!Send(Mouse(4)); }
+        public void Reset(){ Release(); selected=Rectangle.Empty; outline.Hide(); }
+        void Preview(Command c, Rectangle s){
+            int l=s.Left+Pixel(c.x,s.Width), t=s.Top+Pixel(c.y,s.Height);
+            selected=Rectangle.FromLTRB(l,t,s.Left+Pixel(c.x+c.w,s.Width),s.Top+Pixel(c.y+c.h,s.Height));
+            outline.Bounds=selected.Width<8||selected.Height<8?new Rectangle(l-10,t-10,20,20):selected;
+            outline.Show();
+        }
+        string Capture(Rectangle s) {
+            var r=Rectangle.Intersect(s,selected);
+            Reset();
+            if(r.Width<32||r.Height<32)return "Selection too small";
+            var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"HandRiot");
+            Directory.CreateDirectory(folder);
+            string name=Path.Combine(folder,"HandRiot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
+            double old=host.Opacity;
+            try {
+                host.Opacity=0;
+                DwmFlush();
+                using(var picture=new Bitmap(r.Width,r.Height,PixelFormat.Format24bppRgb)){
+                    using(var g=Graphics.FromImage(picture))g.CopyFromScreen(r.Location,Point.Empty,r.Size);
+                    picture.Save(name,ImageFormat.Png);
+                }
+            } finally {host.Opacity=old;}
+            return "Saved · Pictures / HandRiot";
+        }
+        public string Act(Command c) {
+            var s=Screen.PrimaryScreen.Bounds;
+            var front=GetForegroundWindow();
+            switch(c.type){
+                case "move": case "down": case "click":
+                    Cursor.Position=new Point(s.Left+Pixel(c.x,s.Width-1),s.Top+Pixel(c.y,s.Height-1));
+                    if(!held&&GetAsyncKeyState(1)>=0){
+                        if(c.type=="down")held=Send(Mouse(2));
+                        if(c.type=="click")Send(Mouse(2),Mouse(4));
+                    }
+                    break;
+                case "up": Release(); break;
+                case "right": Release(); Send(Mouse(8),Mouse(16)); break;
+                case "wheel": Send(Mouse(0x800,Math.Max(-720,Math.Min(720,c.delta)))); break;
+                case "minimise":
+                    if(front!=IntPtr.Zero&&front!=host.Handle&&front!=GetShellWindow())ShowWindowAsync(front,6);
+                    break;
+                case "next": Chord(0x11,0x5B,0x27);break;
+                case "previous": Chord(0x11,0x5B,0x25);break;
+                case "in": Chord(0x11,0xBB);break;
+                case "out": Chord(0x11,0xBD);break;
+                case "voice": Chord(0x11,0x12,0x53);break;
+                case "frame": Preview(c,s);break;
+                case "cancel": Reset();break;
+                case "capture": return Capture(s);
+            }
+            return null;
+        }
+        public void Dispose(){Reset();outline.Dispose();}
+    }
+
+    sealed class Frame: Form {
+        public Frame(){
+            FormBorderStyle=FormBorderStyle.None; ShowInTaskbar=false;
+            TopMost=true; StartPosition=FormStartPosition.Manual; DoubleBuffered=true;
+            BackColor=TransparencyKey=Color.Fuchsia;
+            SetStyle(ControlStyles.ResizeRedraw,true);
+        }
+        protected override bool ShowWithoutActivation=>true;
+        protected override CreateParams CreateParams {
+            get{var p=base.CreateParams;p.ExStyle|=0x08000020;return p;}
+        }
+        protected override void OnPaint(PaintEventArgs e){
+            using(var pen=new Pen(Color.FromArgb(214,255,72),3))
+                e.Graphics.DrawRectangle(pen,2,2,Width-5,Height-5);
+        }
+    }
+}
