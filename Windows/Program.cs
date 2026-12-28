@@ -20,16 +20,22 @@ namespace HandRiot {
         readonly Desktop desktop;
         readonly NotifyIcon tray;
         readonly bool smoke;
+        readonly Updates updates=new Updates();
         bool active,allowCamera,shortcut,closing;
         string url=>OriginUrl+"index.html"+(smoke?"?smoke":"");
         static string TestFile(string suffix)=>Path.Combine(Path.GetTempPath(),"Fingermouse-check"+suffix);
         [STAThread] static int Main(string[] args) {
             bool test=args.Length==1&&args[0]=="--smoke";
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            Updates pending=null;
             using(var gate=new System.Threading.Mutex(true,"Local\\HandRiot"+(test?"Test":""),out var first)){
                 if(!first){if(!test)MessageBox.Show("Fingermouse is running. Open the hand in the system tray.");return 1;}
-                using(var form=new Program(test))Application.Run(form);
+                using(var form=new Program(test)){
+                    Application.Run(form);
+                    if(!test)pending=form.updates;
+                }
             }
+            pending?.InstallOnExit();
             return Environment.ExitCode;
         }
         Program(bool test){
@@ -45,6 +51,11 @@ namespace HandRiot {
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Send feedback…",null,(s,e)=>Support(false));
             menu.Items.Add("Check for updates…",null,(s,e)=>Support(true));
+            if(!test&&Updates.CanInstall){
+                var auto=new ToolStripMenuItem("Automatic updates"){Checked=updates.Automatic};
+                auto.Click+=(s,e)=>{updates.SetAutomatic(!auto.Checked);auto.Checked=updates.Automatic;};
+                menu.Items.Add(auto);
+            }
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit Fingermouse",null,(s,e)=>Close());
             tray=new NotifyIcon{Text=Text,Icon=Icon,ContextMenuStrip=menu,Visible=!test};
@@ -52,16 +63,17 @@ namespace HandRiot {
             guard.Tick+=(s,e)=>{
                 if(active&&pulse.ElapsedMilliseconds>950){Disarm();Tell("paused");}
             };
-            Shown+=(s,e)=>Init();
+            Shown+=(s,e)=>{Init();if(!test)updates.Start();};
             Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized){Disarm();Tell("stop");}};
             LayoutApp(false);
         }
         static string SupportURL(bool updates) {
             string version=typeof(Program).Assembly.GetName().Version.ToString(3);
-            return "https://fingermouse.vercel.app/support.html#"+(updates?"updates":"feedback")+"/win/"+version;
+            return "https://fingermouse.app/support.html#"+(updates?"updates":"feedback")+"/win/"+version;
         }
         void Support(bool updates) {
             if(smoke)return;
+            if(updates&&Updates.CanInstall){this.updates.Check(true);return;}
             try {Process.Start(new ProcessStartInfo(SupportURL(updates)){UseShellExecute=true});}
             catch {MessageBox.Show("Open "+SupportURL(updates)+" in your browser.","Fingermouse");}
         }
@@ -164,6 +176,8 @@ namespace HandRiot {
                     if(c.type=="inkDone")DrawMode(false);
                     if(drawing&&c.type.StartsWith("ink")&&c.type!="inkStart")desktop.Act(c);
                     if(c.type=="passed"){
+                        Release.Test();
+                        if(!Updates.CanInstall)throw new InvalidOperationException("Installer detection");
                         if(!SupportURL(false).Contains("#feedback/win/")||!SupportURL(true).Contains("#updates/win/"))throw new InvalidOperationException("Support routes");
                         File.WriteAllText(TestFile(".txt"),"PASS - installed UI, offline model, video inference, four-corner calibration, HUD and pause");
                         Close();
@@ -197,7 +211,7 @@ namespace HandRiot {
             }
         }
         protected override void OnFormClosing(FormClosingEventArgs e){
-            closing=true; guard.Dispose();tray.Dispose();
+            closing=true; updates.Stop();guard.Dispose();tray.Dispose();
             if(shortcut)UnregisterHotKey(Handle,1);
             desktop.Dispose();view.Dispose();
             base.OnFormClosing(e);

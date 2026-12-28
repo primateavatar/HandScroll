@@ -6,7 +6,7 @@ Set HANDSCROLL_SIGN_IDENTITY to your local Developer ID Application identity, HA
 
 Alternatively, use Xcode Organizer with an authorised cloud-managed Developer ID. Select Custom → Direct Distribution → Upload, the correct team and automatic signing. Check the summary for both architectures, the camera entitlement and Developer ID Application. Wait for the Apple notary result and export the notarised application. Run `codesign --verify --strict --all-architectures`, `xcrun stapler validate` and `spctl --assess --type execute` against that exported app. Zip with ditto and verify the extracted copy again. Never publish the unsigned archive input.
 
-For each release, test an upgrade over an authorised copy, a first launch, permission revocation and recovery, a full calibration, both hand choices, a held drag interrupted by pause, and swiping across multiple desktops. Only distribute a verified release. Tag the corresponding source and publish the ZIP checksum.
+For each release, test an upgrade over an authorised copy, a first launch, permission revocation and recovery, a full calibration, both hand choices, a held drag interrupted by pause, and swiping across multiple desktops. Only distribute a verified release. Tag the corresponding source and publish the DMG checksum.
 
 ## Repeat a cloud-signed release
 
@@ -23,3 +23,20 @@ zsh Tools/package-export.zsh "/path/to/export/HandScroll.app"
 ~~~
 
 The script verifies the team, Developer ID, runtime, version, architecture, ticket and Gatekeeper assessment before packaging. It repeats these checks after extraction. It writes a ZIP and SHA-256 file under Release. Keep the uploaded archive and exported app until the next update is verified.
+
+## Branded Mac installer
+
+Use the same verified export for both the private update archive and the public disk image. Set ART to the folder containing the website assets anton.ttf and surfer-f9d327cb8c.webp. Install ds_store and mac_alias in the build Python environment.
+
+~~~sh
+version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+zsh Tools/disk-image.zsh "/path/to/export/HandScroll.app" "$ART" "$PWD/Release/Fingermouse-$version-macOS.dmg"
+~~~
+
+Mount the image. Check that Finder shows Fingermouse and the Applications alias. Verify the copied application, its ticket and its architectures again. The app carries the Developer ID signature and notarisation ticket. The disk image is a separate container.
+
+## Automatic updates
+
+The direct installers check for a platform-specific release on launch and daily while open. Clients verify a signed P-256 release record with a pinned public key, require a newer version, and verify size and SHA-256 before staging. Update downloads send a checksum shared by copies of the installed build. Keep previous build checksums eligible. Keep the private release key outside the repository, CI logs and deployment. Check an upgrade and a rejected tampered payload before promoting a release.
+
+Mac verifies the Apple team, bundle identifier, version, signature and Gatekeeper assessment before replacing the app on quit. Windows runs the verified per-user installer on exit. Release signing and Windows publisher trust are separate. To require Authenticode on the Windows release host, set FM_REQUIRE_SIGNING=1 and supply either FM_SIGN_THUMBPRINT for the certificate store or FM_SIGN_METADATA and FM_SIGN_DLIB for Microsoft signing. Run Windows/Build.ps1 and verify the application and installer before publishing. The 2.9.1 Windows installer has no Authenticode signature.

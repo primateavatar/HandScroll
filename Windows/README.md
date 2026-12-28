@@ -8,7 +8,7 @@ Fingermouse uses your webcam to control the primary display. The beta targets Wi
 
 Run the installer under your own Windows account. Open Fingermouse from Start. Choose Left, Right, Either or Both. Select **Set up camera**. Windows must allow desktop apps to access your camera. Make an L with your thumb and index finger and curl the others in. Move the centre of your fist to four comfortable corners, holding still at each one. Select **Start Fingermouse**. Each hand setting remembers its own calibration.
 
-Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings stops tracking and releases the camera. The tray offers Pause, Settings, Send feedback, Check for updates and Quit. Updates are manual. Quit the app before running a new installer. If another program already owns the hotkey, use the panel or tray. Windows Settings → Apps → Installed apps removes the app. Local preferences are under the current user's Local AppData folder in HandRiot.
+Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings stops tracking and releases the camera. The tray offers Pause, Settings, Send feedback, Check for updates and Quit. The direct installer checks for signed updates on launch and daily. Verified updates install when you quit. Turn off **Automatic updates** in the tray menu if you prefer to check manually. Store packages use Store updates. If another program already owns the hotkey, use the panel or tray. Windows Settings → Apps → Installed apps removes the app. Local preferences are under the current user's Local AppData folder in HandRiot.
 
 | Gesture | Action |
 | --- | --- |

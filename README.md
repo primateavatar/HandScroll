@@ -10,7 +10,7 @@ Aim with the centre of your fist, pinch to click, scroll the window under the po
 
 The official website asks you to accept the [terms](https://fingermouse.app/terms.html) and sign in before downloading. It counts verified browser deliveries separately from sign-ups. Neither desktop app reports installs or usage. Read the [privacy policy](https://fingermouse.app/privacy.html).
 
-Use the question mark in Mac settings or the Windows tray menu to send feedback or check your version. Feedback opens an email draft for you to review. Updates are manual. Quit before installing a replacement.
+Use the question mark in Mac settings or the Windows tray menu to send feedback or check your version. The contact form sends reports to a private inbox. A reply address is optional. From 2.9.1, the app checks for updates on launch and daily, verifies new releases and installs them on quit. Disable **Automatic updates** in the same menu to check manually. Older versions need one manual upgrade.
 
 ## Draw on screen
 
@@ -20,17 +20,17 @@ Select **Draw** in the bottom-right panel. Paint freehand or choose an arrow, ci
 
 [Download for Windows](https://fingermouse.app/#windows) · [Setup, gesture guide and build instructions](Windows/README.md)
 
-The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in Fingermouse.
+The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. Swipe an open hand to switch virtual desktops. Create another desktop with Win + Ctrl + D first. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in Fingermouse.
 
-This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.8.3-Windows-x64.exe` is `014abc269ccb9f3f6f4f1af64c251daad55b26f72d440bd5e61068f8c20baf71`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52208288043)
+This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.9.1-Windows-x64.exe` is `e4af842fcdb1013dbd6ead3052d8df6ad14e24f59969bf5ced063d2dd88d760a`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52215591456)
 
 ## macOS 14 and later
 
 [Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The official ZIP is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.8.3-macOS.zip` is `e87d78b5ec34696cf360178cbd0b558cdcd99f9d66222529a386f38afb275111`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.9.1-macOS.dmg` is `2cba6bc76aee426e1ceadc5dc8e19dc4384bca96dafc5ee656732628efbdc967`.
 
-Fingermouse was previously called HandRiot and HandScroll. Unzip the download and drag the app into Applications. The bundle on disk is still named HandScroll.app so upgrades replace the original. macOS may show either name. The signing identity, calibration and screenshot folder stay the same.
+Fingermouse was previously called HandRiot and HandScroll. Quit the old app. If it’s named HandScroll in Applications, rename it Fingermouse there first. Open the DMG and drag Fingermouse into Applications. Choose Replace when prompted, then open Fingermouse from Applications. The signing identity, calibration and screenshot folder stay the same.
 
 Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one installed copy in Applications. Close earlier HandScroll builds before launching. Allow Camera and Accessibility, select your hand and follow the calibration guide. Later launches use your saved fit automatically.
 
