@@ -511,11 +511,12 @@ final class Controller: ObservableObject {
         }
     }
     func openShots() {
+        let folder = RegionCapture.folder
         do {
-            try RegionCapture.prepareFolder(RegionCapture.folder)
-            if NSWorkspace.shared.open(RegionCapture.folder) { return }
+            try RegionCapture.prepareFolder(folder)
+            if NSWorkspace.shared.open(folder) { return }
         } catch {}
-        showShot?(.message("Couldn’t open Pictures/HandScroll",success:false))
+        showShot?(.message("Couldn’t open \(RegionCapture.label(folder))",success:false))
     }
     private func saveShot(_ rect:CGRect, size:CGSize) {
         let display = CGMainDisplayID()
@@ -535,7 +536,7 @@ final class Controller: ObservableObject {
             } catch RegionCapture.Failure.permission {
                 outcome = .message("Allow Screen Recording for Fingermouse (HandScroll)",success:false)
             } catch RegionCapture.Failure.storage {
-                outcome = .message("Couldn’t save to Pictures/HandScroll",success:false)
+                outcome = .message("Couldn’t save to \(RegionCapture.label(RegionCapture.folder))",success:false)
             } catch {
                 outcome = .message("Screenshot failed · Try again",success:false)
             }

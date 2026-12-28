@@ -5,13 +5,15 @@ struct ShotPreview: Equatable {
     enum Stage { case joined, framing, ready, releaseOther, tracking }
     let rect: CGRect
     let stage: Stage
-    let square: Bool
     let leftHigh: Bool
     var valid: Bool { rect.width >= 28 && rect.height >= 28 }
     var instruction: String {
         switch stage {
-        case .joined: return "Pull apart"
-        case .framing: return "Pull a little farther"
+        case .joined: return "Pull to opposite corners"
+        case .framing:
+            if rect.height < 28 && rect.width >= 28 { return "Move one pinch up or down" }
+            if rect.width < 28 && rect.height >= 28 { return "Move one pinch sideways" }
+            return "Pull a little farther"
         case .ready: return "Release both to save"
         case .releaseOther: return "Release the other pinch"
         case .tracking: return "Keep your hands in view"
@@ -57,10 +59,15 @@ struct ScreenSelection {
             }
             opening = nil
             let motion = ((grip-startGrip)*0.70) + ((hand.palm-startPalm)*0.30)
-            let change = delta.distance(motion)
-            guard change > max(0.0016,scale*0.012) else { return }
-            let tau = 0.016 + 0.054/(1+pow(change/0.013,2))
-            delta = delta.toward(motion,1-exp(-dt/tau))
+            // One axis must not wake up the other when a corner moves.
+            let deadband = max(0.0016,scale*0.012)
+            func track(_ old:Double,_ target:Double) -> Double {
+                let change = target-old
+                guard abs(change) > deadband else { return old }
+                let tau = 0.016 + 0.054/(1+pow(change/0.013,2))
+                return old+change*(1-exp(-dt/tau))
+            }
+            delta = Point(track(delta.x,motion.x),track(delta.y,motion.y))
         }
     }
 
@@ -71,7 +78,7 @@ struct ScreenSelection {
     private var origin = Point(0.5,0.5)
     private var span = Point(1,1)
     private var closest = Double.infinity
-    private var square:Bool?
+    private var framing = false
     private var shown = CGRect.zero
     private var leftHigh = true
     private var opened:Double?
@@ -89,7 +96,7 @@ struct ScreenSelection {
         return result
     }
     private func preview(_ stage:ShotPreview.Stage) -> ShotAction {
-        .preview(ShotPreview(rect:shown,stage:stage,square:square == true,leftHigh:leftHigh))
+        .preview(ShotPreview(rect:shown,stage:stage,leftHigh:leftHigh))
     }
 
     private static func pinched(_ hand:Hand,_ fit:Calibration) -> Bool {
@@ -186,23 +193,18 @@ struct ScreenSelection {
         let a = corners[0].delta, b = corners[1].delta
         let dx = b.x-a.x, dy = a.y-b.y
         let threshold = min(0.067,max(0.034,(corners[0].scale+corners[1].scale)*0.14))
-        let horizontal = dx*size.width/span.x
-        let vertical = abs(dy)*size.height/span.y
-        if square == nil {
-            guard dx > threshold, horizontal >= 36 else { return preview(.joined) }
-            square = true
-        }
-        // Start square. Wait for a distinct diagonal before freeing the two
-        // dimensions. A few millimetres of tremor must not change the shape.
-        if square == true, abs(dy) >= max(0.067,0.41*dx), vertical >= 36 {
-            square = false
+        // Either axis can start a pull. Never infer one dimension from the
+        // other or latch an aspect ratio based on the first few frames.
+        if !framing {
+            guard hypot(dx,dy) > threshold else { return preview(.joined) }
+            framing = true
         }
         let middle = a.toward(b,0.5)
         let cx = (origin.x+middle.x/span.x)*size.width
         let cy = (origin.y-middle.y/span.y)*size.height
-        let width = max(0,min(horizontal,square == true ? min(size.width,size.height) : size.width)).rounded()
-        let height = square == true ? width : min(size.height,vertical).rounded()
-        if square == false { leftHigh = dy >= 0 }
+        let width = min(size.width,abs(dx)*size.width/span.x).rounded()
+        let height = min(size.height,abs(dy)*size.height/span.y).rounded()
+        leftHigh = (dx >= 0) == (dy >= 0)
         // Move both hands to translate, keeping size constant against an edge.
         shown = CGRect(x:min(size.width-width,max(0,cx-width/2)).rounded(),
                        y:min(size.height-height,max(0,cy-height/2)).rounded(),width:width,height:height)
@@ -226,14 +228,14 @@ struct ScreenSelection {
             connection = nil
         }
         guard active else { return begin(hands,at:t,aspect:aspect,size:size,profiles:profiles,allowZoom:allowZoom) }
-        guard t-began < (square == nil ? 5 : 30) else { return finish(.cancel) }
+        guard t-began < (!framing ? 5 : 30) else { return finish(.cancel) }
 
         let matched = match(hands)
-        let lostAfter = square == nil ? 0.58 : 0.34
+        let lostAfter = !framing ? 0.58 : 0.34
         guard corners.allSatisfy({ $0.released || t-$0.lastSeen <= lostAfter }) else { return finish(.cancel) }
         // The first close sighting may precede physical contact. Use the
         // closest measured pinch pair as zero, never two separate fits.
-        if square == nil, let a = matched[0], let b = matched[1], let l = a.grip, let r = b.grip,
+        if !framing, let a = matched[0], let b = matched[1], let l = a.grip, let r = b.grip,
            l.distance(r)+0.004 < closest, Self.pinched(a,profiles.forHand(.left)), Self.pinched(b,profiles.forHand(.right)) {
             closest = l.distance(r)
             placeContact(l.toward(r,0.5),aspect:aspect,size:size)
@@ -247,20 +249,20 @@ struct ScreenSelection {
         // A lost hand is never a release. A hand that has already visibly
         // opened may leave before the other hand lets go.
         if corners.allSatisfy(\.released) {
-            guard square != nil,shown.width >= 28,shown.height >= 28 else { return finish(.cancel) }
+            guard framing,shown.width >= 28,shown.height >= 28 else { return finish(.cancel) }
             return finish(.capture(shown))
         }
         if corners.contains(where:{ $0.opening != nil }) {
             if opened == nil { opened = t }
-            if t-(opened ?? t) > 2.5 || (square == nil && corners.contains(where:\.released)) {
+            if t-(opened ?? t) > 2.5 || (!framing && corners.contains(where:\.released)) {
                 return finish(.cancel)
             }
-            return preview(square == nil ? .joined : .releaseOther)
+            return preview(!framing ? .joined : (shown.width >= 28 && shown.height >= 28 ? .releaseOther : .framing))
         }
         opened = nil
         if corners.contains(where:{ t-$0.lastSeen > 0.001 }) {
-            if corners.contains(where:{ t-$0.lastSeen > (square == nil ? 0.36 : 0.15) }) { return preview(.tracking) }
-            return preview(square == nil ? .joined : (shown.width >= 28 && shown.height >= 28 ? .ready : .framing))
+            if corners.contains(where:{ t-$0.lastSeen > (!framing ? 0.36 : 0.15) }) { return preview(.tracking) }
+            return preview(!framing ? .joined : (shown.width >= 28 && shown.height >= 28 ? .ready : .framing))
         }
         return resize(size)
     }

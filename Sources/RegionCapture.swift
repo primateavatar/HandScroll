@@ -5,9 +5,26 @@ import UniformTypeIdentifiers
 
 enum RegionCapture {
     enum Failure:Error { case permission, display, encoding, storage }
+    // Re-read the macOS Screenshot destination for every save. Users can
+    // change it via Shift-Command-5 while Fingermouse is running.
     static var folder:URL {
-        FileManager.default.urls(for:.picturesDirectory,in:.userDomainMask)[0]
-            .appendingPathComponent("HandScroll",isDirectory:true)
+        let value = CFPreferencesCopyAppValue("location" as CFString, "com.apple.screencapture" as CFString) as? String
+        return destination(value)
+    }
+    static func destination(_ value:String?) -> URL {
+        if let value, !value.isEmpty {
+            if value.hasPrefix("file:"), let url = URL(string:value), url.isFileURL,
+               url.host == nil || url.host == "" || url.host == "localhost", url.path.hasPrefix("/") {
+                return url.standardizedFileURL
+            }
+            if value.hasPrefix("/") || value.hasPrefix("~/") {
+                return URL(fileURLWithPath:(value as NSString).expandingTildeInPath,isDirectory:true).standardizedFileURL
+            }
+        }
+        return FileManager.default.urls(for:.desktopDirectory,in:.userDomainMask)[0]
+    }
+    static func label(_ directory:URL) -> String {
+        (directory.path as NSString).abbreviatingWithTildeInPath
     }
     static func prepareFolder(_ url:URL) throws {
         try FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
@@ -53,7 +70,7 @@ enum RegionCapture {
         let stamp = DateFormatter()
         stamp.locale = Locale(identifier:"en_US_POSIX")
         stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let name = "HandScroll \(stamp.string(from:Date())) \(UUID().uuidString.prefix(8)).png"
+        let name = "Screenshot \(stamp.string(from:Date())) Fingermouse \(UUID().uuidString.prefix(8)).png"
         let file = directory.appendingPathComponent(name)
         try Task.checkCancellation()
         do {

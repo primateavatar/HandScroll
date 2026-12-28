@@ -105,7 +105,7 @@ private struct Guide: View {
             row("rectangle.on.rectangle","Desktops","Swipe an open palm sideways")
             if minimize { row("minus.circle","Minimise","Raise just your middle finger for 0.5s") }
             if dual { row("plus.magnifyingglass","Zoom","Start apart, pinch and spread or close") }
-            if shots { row("viewfinder","Screenshot","Touch pinches, pull apart, release both") }
+            if shots { row("viewfinder","Screenshot","Touch pinches, frame opposite corners, release both") }
             if voice { row("waveform","Skydive","Surfer sign for 0.5s to start or stop voice") }
         }
     }
@@ -206,6 +206,7 @@ struct Panel: View {
                 Text("Fingermouse").font(.system(size:17,weight:.semibold))
                 Spacer()
                 Menu {
+                    Button("Open Screenshots Folder") { model.openShots() }
                     Button("Send feedback…") { SupportPage.feedback.open() }
                     Button("Check for updates…") { AppUpdates.shared.check() }
                     Toggle("Automatic updates",isOn:Binding(get:{ !manualUpdates }, set:{ value in
@@ -338,7 +339,7 @@ struct Panel: View {
             Toggle("Slide middle pinch sideways to zoom",isOn:$model.options.horizontalZoom).disabled(!model.options.zoom)
             HStack {
                 Toggle("Two-hand screenshot",isOn:$model.options.screenshotsEnabled)
-                    .help("Touch your two pinches together. Pull apart, then open both hands to save.")
+                    .help("Touch both pinches, pull to opposite corners, then open both to save.")
                 Spacer()
                 if model.options.screenshotsEnabled {
                     if model.captureAllowed {
@@ -352,7 +353,7 @@ struct Panel: View {
                 .help("Hold your thumb and little finger out for half a second. Either side of your hand can face the camera.")
             Toggle("Middle finger to minimise window   ·   0.5s",isOn:$model.options.minimizeEnabled)
                 .help("Raise only your middle finger. Lower it before the countdown ends to cancel.")
-            Text(model.options.screenshotsEnabled ? "Touch both pinches together. Pull sideways for a square or diagonally for a rectangle. Release both to save." : "Choose Both to zoom with two pinches or hold both palms open to lock and unlock.")
+            Text(model.options.screenshotsEnabled ? "Touch pinches, then pull to opposite corners. Release both to save in \(RegionCapture.label(RegionCapture.folder))." : "Choose Both to zoom with two pinches or hold both palms open to lock and unlock.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if model.options.voice {
                 Label(model.skydive ? "Skydive open" : "Skydive closed",systemImage:"waveform")
