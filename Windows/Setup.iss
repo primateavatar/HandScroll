@@ -1,11 +1,11 @@
 [Setup]
 AppId=RexMachina.HandRiot
 AppName=Fingermouse
-AppVersion=2.8.3
+AppVersion=2.9.0
 AppPublisher=Rex Machina Pte. Ltd.
-AppPublisherURL=https://fingermouse.vercel.app/
-AppSupportURL=https://fingermouse.vercel.app/support.html#feedback/win/2.8.3
-AppUpdatesURL=https://fingermouse.vercel.app/support.html#updates/win/2.8.3
+AppPublisherURL=https://fingermouse.app/
+AppSupportURL=https://fingermouse.app/support.html#feedback/win/2.9.0
+AppUpdatesURL=https://fingermouse.app/support.html#updates/win/2.9.0
 DefaultDirName={localappdata}\Programs\Fingermouse
 DefaultGroupName=Fingermouse
 UsePreviousGroup=no
@@ -15,7 +15,7 @@ PrivilegesRequired=lowest
 MinVersion=10.0.22000
 UninstallDisplayIcon={app}\HandRiot.exe
 OutputDir=out
-OutputBaseFilename=Fingermouse-2.8.3-Windows-x64
+OutputBaseFilename=Fingermouse-2.9.0-Windows-x64
 SetupIconFile=logo.ico
 Compression=lzma2/max
 SolidCompression=yes
@@ -23,6 +23,7 @@ WizardStyle=modern
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 RestartApplications=no
+UsePreviousAppDir=yes
 [Files]
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]

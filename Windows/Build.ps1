@@ -8,7 +8,7 @@ if(!(Test-Path 'stage/app/vendor/hand_landmarker.task')){throw 'Run prepare.ps1 
 dotnet build HandRiot.csproj -c Release -o dist --nologo
 New-Item -Type Directory -Force out | Out-Null
 # Avoid mixing a previous preflight package with an official one.
-Remove-Item out/Fingermouse-2.8.3-*-x64.msix -ErrorAction SilentlyContinue
+Remove-Item out/Fingermouse-2.9.0-*-x64.msix -ErrorAction SilentlyContinue
 Copy-Item dist/HandRiot.exe*,dist/Microsoft.Web.WebView2.Core.dll,dist/Microsoft.Web.WebView2.WinForms.dll stage/
 $wv="$HOME/.nuget/packages/microsoft.web.webview2/1.0.3537.50"
 $loader=Get-ChildItem $wv -Recurse -Filter WebView2Loader.dll | Where-Object FullName -Match 'x64' | Select-Object -First 1
@@ -23,14 +23,23 @@ Move-Item -Force stage/app/gestures.mjs stage/app/gestures.js
 Move-Item -Force stage/app/ink.mjs stage/app/ink.js
 Move-Item -Force stage/app/vendor/vision_bundle.mjs stage/app/vendor/vision_bundle.js
 (Get-Content stage/app/main.js -Raw).Replace('.mjs','.js') | Set-Content stage/app/main.js -Encoding utf8
+./Sign.ps1 stage/HandRiot.exe
 if(Test-Path stage/AppxManifest.xml){Remove-Item stage/AppxManifest.xml}
 & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Qp Setup.iss
-$exe=(Get-Item 'out/Fingermouse-2.8.3-Windows-x64.exe').FullName
+$exe=(Get-Item 'out/Fingermouse-2.9.0-Windows-x64.exe').FullName
+./Sign.ps1 $exe
+(Get-FileHash stage/HandRiot.exe).Hash | Set-Content out/installed-build.txt -Encoding ascii
 $install=Join-Path $env:TEMP ("Fingermouse-"+[guid]::NewGuid().ToString('N'))
 $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$install"" /NOICONS" -PassThru -Wait
 if($p.ExitCode -ne 0){throw "Installation failed $($p.ExitCode)"}
 if((Get-FileHash "$install/HandRiot.exe").Hash -ne (Get-FileHash stage/HandRiot.exe).Hash){throw 'Installed executable mismatch'}
 Write-Host "Installer verified"
+# Run the update command against the installed directory, checking the preferences surrogate survives.
+Set-Content "$install/keep.txt" "unchanged"
+$p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS /DIR=""$install""" -PassThru -Wait
+if($p.ExitCode -or (Get-Content "$install/keep.txt") -ne "unchanged" -or (Get-FileHash "$install/HandRiot.exe").Hash -ne (Get-FileHash stage/HandRiot.exe).Hash){throw 'Update install failed'}
+Remove-Item "$install/keep.txt"
+Write-Host "In-place installer verified"
 $log="$env:TEMP/Fingermouse-check.txt"
 Remove-Item $log -ErrorAction SilentlyContinue
 $p=Start-Process "$install/HandRiot.exe" -ArgumentList '--smoke' -PassThru
@@ -64,7 +73,7 @@ if($Identity -or $Publisher -or $PublisherName){
 }
 $manifest.Save("$PSScriptRoot/stage/AppxManifest.xml")
 $makeappx=(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Sort-Object FullName | Select-Object -Last 1).FullName
-$msix="out/Fingermouse-2.8.3-$kind-x64.msix"
+$msix="out/Fingermouse-2.9.0-$kind-x64.msix"
 & $makeappx pack /d stage /p $msix /o
 & $makeappx unpack /p $msix /d "$install-check" /o
 foreach($item in Get-ChildItem stage -File -Recurse){
