@@ -3,41 +3,59 @@ import Foundation
 // Ink uses display points, with (0,0) in the top left. No system input is
 // emitted by the drawing state machine, even when the controlling hand changes.
 enum InkEvent: Equatable {
-    case hover(Point), begin(Point), move(Point), lift, lost
+    case hover(Point), begin(Point), move(Point), hold, lift, lost
 }
 
 struct InkTracker {
+    // Keep the stroke owned through brief motion blur. Never move the tip
+    // on an unconfirmed reading or extend the deadline with missing frames.
+    static let grace = 0.20
     private var previous:Hand?
     private var last = -100.0
+    private var opening:Double?
     private var aimTime = -100.0
     private var aim:Point?
     private var anchor:Point?
     private var start:Point?
     private var tightest = 1.0
+    private var pinchScale = 0.0
     private var rearm:Double?
     private var initialAngle:Double?
     private(set) var rotation = 0.0
     private var filter = SteadyFilter()
     mutating func step(_ hands:[Hand],time t:Double,aspect:Double,size:Point,side:Side?,profiles:Profiles,
-                       gain:Double,precision:Bool,stability:Stability) -> InkEvent {
+                       gain:Double,precision:Bool,stability:Stability,onControl:Bool = false) -> InkEvent {
         let dt = t-last
-        if dt <= 0 || dt > 0.18 { self = InkTracker() }
-        last = t
-        let candidates = hands.filter { (side == nil || $0.side == side) && $0.gap.isFinite }
+        if dt <= 0 || dt > Self.grace { self = InkTracker() }
+        let writing = anchor != nil && !onControl
         let h:Hand
         if let old = previous {
-            let close = candidates.filter {
-                (old.side == nil || $0.side == old.side) && $0.palm.distance(old.palm) < min(0.23,max(0.12,old.scale))
+            // A fast stroke covers more ground between frames than aiming.
+            // Keep the original hand and calibration if the label is missing.
+            let reach = min(0.23,max(0.12,old.scale))
+            let radius = writing ? min(0.44,reach+3.4*dt) : reach
+            let owner = old.side ?? side
+            let close = hands.filter {
+                (owner == nil || $0.side == owner || (writing && $0.side == nil && hands.count == 1)) &&
+                $0.palm.distance(old.palm) < radius && $0.gap.isFinite && $0.grip != nil
             }
-            guard close.count == 1 else { self = InkTracker(); return .lost }
-            h = close[0]
+            guard close.count == 1 else {
+                opening = nil
+                if writing { return .hold }
+                self = InkTracker(); return .lost
+            }
+            var next = close[0]
+            if next.side == nil { next.side = owner }
+            h = next
         } else {
-            let aiming = candidates.filter { $0.canAim(profiles.forHand($0.side)) }
+            let aiming = hands.filter {
+                (side == nil || $0.side == side) && $0.canAim(profiles.forHand($0.side))
+            }
             guard let first = aiming
                 .max(by:{ $0.scale < $1.scale }) else { return .lost }
             h = first
         }
-        previous = h
+        previous = h; last = t
         let fit = profiles.forHand(h.side)
         let mapped = fit.map(h.palm,aspect,gain:gain,precision:precision)
         let noise = fit.steadiness ?? SteadyProfile.estimate(fit.noise)
@@ -48,17 +66,27 @@ struct InkTracker {
             return atan2(wrist.y-base.y,base.x-wrist.x)
         }()
         if let origin = anchor, let grip = start {
-            // Use the tightest contact in THIS stroke. Unlike a button drag,
-            // the first clear separation lifts without adding a trailing point.
-            tightest = min(tightest,h.gap)
-            let lift = min(fit.press+0.035,max(min(fit.closedGap,fit.press-0.08),tightest)+0.095)
-            if h.gap >= lift || h.open {
+            // Closing and opening need different thresholds. An oblique pinch
+            // can look slightly open even while the fingertips are touching.
+            // Tilting the hand shortens the projected palm. Limit how much
+            // that alone can inflate the gap relative to the original pinch.
+            let gap = h.gap * min(1,max(0.74,h.scale/max(0.001,pinchScale)))
+            tightest = min(tightest,gap)
+            let base = max(fit.closedGap,tightest)
+            let lift = min(fit.release-0.025,max(fit.press+0.055,base+0.205))
+            let clear = h.open || h.victory || h.surfer || h.middleRaised ||
+                (h.pointing && gap >= max(0.65,fit.release))
+            if clear || gap >= lift {
+                if !clear {
+                    guard let began = opening else { opening = t; return .hold }
+                    if t-began < 0.024 { return .hold }
+                }
                 anchor = nil; start = nil; initialAngle = nil
-                rearm = min(fit.press,lift-0.05)
+                opening = nil; rearm = min(fit.press,base+0.115)
                 aimTime = t; filter = SteadyFilter()
                 return .lift
             }
-            guard h.grip != nil, !h.victory, !h.surfer, !h.middleRaised else { self = InkTracker(); return .lost }
+            opening = nil
             if let angle, let initialAngle {
                 let delta = angle-initialAngle
                 rotation = atan2(sin(delta),cos(delta))
@@ -75,7 +103,7 @@ struct InkTracker {
            !h.middleRaised, !h.surfer, !h.victory, !h.threeRaised {
             // Start at the last visible tip, before the hand flexed to pinch.
             anchor = p; start = mapped; filter = SteadyFilter()
-            initialAngle = angle; rotation = 0; tightest = h.gap; rearm = nil
+            initialAngle = angle; rotation = 0; tightest = h.gap; pinchScale = h.scale; rearm = nil
             return .begin(point(p))
         }
         if h.canAim(fit) || (rearm != nil && (h.pointing || h.fist || h.pinchReachable) && h.grip != nil) {
@@ -167,21 +195,47 @@ struct InkStroke {
     }
     mutating func finish(_ t:Double, snap:Bool = true) {
         finished = t
-        guard snap, shape == .free, points.count >= 12 else { return }
+        guard snap, shape == .free, points.count >= 7 else { return }
         let x = points.map(\.x), y = points.map(\.y)
-        let w = x.max()!-x.min()!, h = y.max()!-y.min()!
-        let center = Point(x.min()!+w/2,y.min()!+h/2), radius = (w+h)/4
-        guard radius > 22, min(w,h) > max(w,h)*0.72, length > radius*4.95, length < radius*8,
-              points.first!.distance(points.last!) < radius*0.52 else { return }
-        var turn = 0.0, error = 0.0
-        var prior = points[0]
-        for p in points {
-            let a = prior-center, b = p-center
-            turn += atan2(a.cross(b),a.x*b.x+a.y*b.y)
-            error += abs(center.distance(p)-radius)*p.distance(prior)
-            prior = p
+        let a = (x.max()!-x.min()!)/2, b = (y.max()!-y.min()!)/2
+        let center = Point(x.min()!+a,y.min()!+b), radius = (a+b)/2
+        guard radius >= 16, min(a,b) >= max(a,b)*0.64, length >= radius*4.65, length <= radius*8.2 else { return }
+        // Sample equal distances along the line so a pause or a burst of
+        // frames at one edge cannot dominate the fit. Test roundness after
+        // correcting modest horizontal or vertical stretch from the camera.
+        func unit(_ p:Point) -> Point { Point((p.x-center.x)/a,(p.y-center.y)/b) }
+        guard unit(points[0]).distance(unit(points.last!)) <= 1.03 else { return }
+        var samples = [unit(points[0])]
+        var edge = 1, walked = 0.0
+        let count = 48
+        for i in 1...count {
+            let at = length*Double(i)/Double(count)
+            while edge < points.count-1 {
+                let d = points[edge-1].distance(points[edge])
+                if walked+d >= at { break }
+                walked += d; edge += 1
+            }
+            let p = points[edge-1], q = points[edge]
+            samples.append(unit(p.toward(q,min(1,(at-walked)/max(0.001,p.distance(q))))))
         }
-        if abs(turn) > 5.6 && error/length < radius*0.115 { shape = .circle(center,radius) }
+        func angle(_ u:Point,_ v:Point) -> Double { atan2(u.cross(v),u.x*v.x+u.y*v.y) }
+        var turn = 0.0, sweep = 0.0, error = 0.0, corners = 0, lastCorner = -4
+        for i in 1...count {
+            let p = samples[i], step = angle(samples[i-1],p)
+            turn += step; sweep += abs(step)
+            let deviation = hypot(p.x,p.y)-1
+            error += deviation*deviation
+            if i >= 2, i <= count-2, i-lastCorner >= 3,
+               abs(angle(p-samples[i-2],samples[i+2]-p)) > 1.19 {
+                lastCorner = i; corners += 1
+            }
+        }
+        // A nearly closed, single lap can be a little short or overshoot.
+        // Leave corners, zigzags, open arcs and multiple laps as freehand.
+        if (5.20...7.38).contains(abs(turn)), sweep-abs(turn) < 1.0,
+           error/Double(count) < 0.14*0.14, corners < 2 {
+            shape = .circle(center,radius)
+        }
     }
     func opacity(at t:Double,fade:Bool) -> Double {
         guard fade, let finished else { return 1 }
@@ -243,6 +297,8 @@ final class InkBoard {
     }
     @discardableResult func accept(_ event:InkEvent, origin:Point, time t:Double, display:Point = Point(0,0), rotation:Double = 0) -> InkTool? {
         switch event {
+        case .hold:
+            break
         case .hover(let p):
             if active != nil || tool != nil { commit(t,snap:false) }
             tip = p

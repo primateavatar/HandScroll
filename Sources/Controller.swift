@@ -296,7 +296,8 @@ final class Controller: ObservableObject {
         let size = Point(screen.width,screen.height)
         let wasHeld = ink.captured
         let event = pen.step(frame.hands,time:frame.time,aspect:frame.aspect,size:size,
-                             side:tracking.side,profiles:profiles,gain:gain,precision:precision,stability:stability)
+                             side:tracking.side,profiles:profiles,gain:gain,precision:precision,stability:stability,
+                             onControl:ink.tool != nil)
         let action = ink.accept(event,origin:Point(inkTools.minX,inkTools.minY),time:frame.time,
                                 display:size,rotation:pen.rotation)
         if let p = ink.tip, !inkTools.contains(CGPoint(x:p.x,y:p.y)) {
@@ -336,7 +337,7 @@ final class Controller: ObservableObject {
             guard let self else { return }
             if self.drawing {
                 let now = CACurrentMediaTime()
-                if now-self.lastFrame > 0.19 && self.ink.tip != nil { self.stopPen(now) }
+                if now-self.lastFrame > InkTracker.grace && self.ink.tip != nil { self.stopPen(now) }
                 if now-self.lastFrame > 0.32 && self.clearProgress > 0 {
                     self.scrub = InkPalm(); self.updateBrush()
                 }

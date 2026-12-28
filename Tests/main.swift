@@ -1388,6 +1388,113 @@ func checkPNG23() throws {
     expect((try? RegionCapture.save(image,in:file)) == nil,"Write failure cannot report a saved screenshot")
 }
 try checkPNG23()
+func verifyFreehandLoops() {
+    func snaps(_ samples:[Point]) -> Bool {
+        var s=InkStroke(samples[0],InkStyle(),0)
+        for (i,p) in samples.dropFirst().enumerated() { s.move(p,Double(i+1)/30) }
+        s.finish(Double(samples.count)/30)
+        if case .circle = s.shape { return true }
+        return false
+    }
+    for count in [7,9,14,28,54] {
+        for direction in [-1.0,1.0] {
+            for amount in [0.88,1.0,1.09] {
+                let loop=(0...count).map { i -> Point in
+                    let a = 0.42 + direction*amount*2*Double.pi*Double(i)/Double(count)
+                    return Point(400+115*cos(a)+2*sin(5*a),300+90*sin(a))
+                }
+                expect(snaps(loop),"Freehand loop at \(count) steps, direction \(direction), \(amount) turns")
+            }
+        }
+    }
+    for angle in [0.0,0.38,0.78] {
+        let corners=[Point(-80,-80),Point(-80,80),Point(80,80),Point(80,-80),Point(-80,-80)]
+        var square=[Point]()
+        for (a,b) in zip(corners,corners.dropFirst()) {
+            for i in 0..<12 {
+                let q=a.toward(b,Double(i)/12)
+                square.append(Point(q.x*cos(angle)-q.y*sin(angle),q.x*sin(angle)+q.y*cos(angle)))
+            }
+        }
+        square.append(square[0])
+        expect(!snaps(square),"A square remains freehand at angle \(angle)")
+    }
+    for kind in ["arc","two laps","backtrack","thin oval","figure eight"] {
+        let path=(0...60).map { i -> Point in
+            var a=2*Double.pi*Double(i)/60
+            if kind=="arc" {a *= 0.75}
+            if kind=="two laps" {a *= 2}
+            if kind=="backtrack" && i>30 {a=2*Double.pi-a}
+            let b=kind=="figure eight" ? 2*a : a
+            return Point(100*cos(a),(kind=="thin oval" ? 45 : 95)*sin(b))
+        }
+        expect(!snaps(path),"Preserve freehand \(kind)")
+    }
+}
+verifyFreehandLoops()
+
+func checkStrokeContinuity() {
+    func sample(_ x:Double,_ y:Double,_ gap:Double = 0.13) -> Hand {
+        var h=pose(x,y,true)
+        h.gap=gap; h.side = .left; h.pointing = gap > 0.65
+        return h
+    }
+    func trace(_ points:[[Hand]],dt:Double=0.04) -> (InkBoard,[InkEvent]) {
+        var tracker=InkTracker(), events:[InkEvent]=[]
+        let board=InkBoard()
+        for (i,hands) in points.enumerated() {
+            let t=Double(i)*dt
+            let event=tracker.step(hands,time:t,aspect:1,size:Point(1081,1041),side:.left,profiles:Profiles(),
+                                   gain:1,precision:false,stability:.off)
+            board.accept(event,origin:Point(2000,1000),time:t)
+            events.append(event)
+        }
+        return (board,events)
+    }
+    let aim=sample(0.42,0.42,0.85),start=sample(0.42,0.42),end=sample(0.60,0.42)
+    let lifted=sample(0.60,0.42,0.81)
+    let prefix=[[aim],[start],[sample(0.45,0.42)]]
+    var blind=sample(0.5,0.42)
+    blind.grip=nil;blind.gap = .infinity
+    var unsure=sample(0.52,0.42); unsure.side=nil
+    var tilted=sample(0.52,0.42,0.47); tilted.scale=0.12
+    var falseAim=sample(0.52,0.42,0.68); falseAim.scale=0.12
+    var mislabeled=sample(0.52,0.42); mislabeled.side = .right
+    let noisy=[sample(0.48,0.42,0.27),sample(0.51,0.42,0.31),sample(0.54,0.42,0.42),sample(0.56,0.42,0.19)]
+    let cases:[(String,[[Hand]])]=[
+        ("slanted pinch and one noisy reading",noisy.map{[$0]}),
+        ("missing tips and unknown side",[[blind],[unsure]]),
+        ("shortened palm under tilt",[[tilted],[tilted],[tilted]]),
+        ("a false pointing pose under tilt",[[falseAim]]),
+        ("one incorrect side label",[[mislabeled]]),
+        ("two missing frames",[[],[]]),
+        ("quick sweep",[[sample(0.67,0.42)]]),
+        ("large one-frame opening with no open pose",[[sample(0.52,0.42,0.63)]])
+    ]
+    for (name,mid) in cases {
+        let (board,events)=trace(prefix+mid+[[end],[lifted]])
+        expect(events.filter{$0 == .lift}.count == 1 && events.last == .lift && board.strokes.count == 1 &&
+               (board.strokes.first?.points.last?.x ?? 0)>700,"One continuous stroke through "+name)
+    }
+    let interrupted=trace(prefix+Array(repeating:[],count:6)+[[end],[lifted]])
+    expect(interrupted.0.strokes.count==1 && interrupted.0.strokes[0].points.last!.x<520,"Long loss cannot join separate strokes")
+    let isolated=trace(prefix+[[sample(0.99,0.86)],[end],[lifted]])
+    expect(isolated.0.strokes.count==1 && isolated.0.strokes[0].points.allSatisfy{$0.x<760},"A remote sample cannot draw a stray segment")
+    let openAfterGap=trace(prefix+[[],[lifted]])
+    expect(openAfterGap.1.last == .lift && openAfterGap.0.strokes[0].points.last!.x<520,"Opening while obscured finishes at the last supported point")
+    let opening=trace(prefix+[[sample(0.49,0.42,0.43)],[sample(0.54,0.42,0.46)]])
+    expect(opening.1.last == .lift && opening.0.strokes[0].points.last!.x<520,"Confirmed release adds no trailing segment")
+    let loop=trace([[sample(0.615,0.405,0.85)]] + (0...10).map { i -> [Hand] in
+        let a=Double(i)*Double.pi/5
+        if i==6 {return []}
+        return [sample(0.5+0.115*cos(a),0.405+0.11*sin(a),i==3 ? 0.48 : 0.15)]
+    } + [[sample(0.615,0.405,0.85)]])
+    expect(loop.0.strokes.count==1 && loop.1.last == .lift,"Fast loop survives noisy gap and camera dropout")
+    if case .circle = loop.0.strokes.first?.shape {expect(true,"Fast stroke becomes a circle on release")}
+    else {expect(false,"Fast stroke becomes a circle on release")}
+}
+checkStrokeContinuity()
+
 // Draw mode receives synthetic camera frames. It has no mouse driver.
 func verifyInk() {
     var pen = InkTracker()
@@ -1413,13 +1520,16 @@ func verifyInk() {
     part.gap = 0.176
     guard case .move = input([part]) else { expect(false,"Noise keeps pen down"); return }
     part.gap = 0.225
-    expect(input([part]) == .lift,"Small opening lifts on the first frame below mouse press")
+    guard case .move = input([part]) else { expect(false,"A small gap while tilted keeps contact"); return }
+    part.gap = 0.43
+    expect(input([part]) == .hold,"An uncertain release holds its last point")
+    expect(input([part]) == .lift,"A confirmed opening lifts without a trailing point")
     guard case .hover = input([part]) else { expect(false,"No re-trigger while barely apart"); return }
     guard case .begin = input([closed]) else { expect(false,"Re-pinch without spreading fingers"); return }
     expect(input([hand(0.565)]) == .lift,"Open fingers end a stroke immediately")
     var other = closed; other.side = .right
     _ = input([hand()]); _ = input([closed])
-    expect(input([other]) == .lost && input([closed]) == .lost,"A second hand cannot inherit a stroke")
+    expect(input([other]) == .hold && input([other],0.21) == .lost && input([closed]) == .lost,"A second hand cannot inherit a stroke")
     _ = input([hand()]); _ = input([closed])
     expect(input([closed],0.3) == .lost,"Lost frames cannot bridge two strokes")
     func wave(_ xs:[Double],swipe:Bool = true) -> [InkPalm.Result] {

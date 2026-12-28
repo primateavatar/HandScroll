@@ -26,20 +26,40 @@ export class InkLine {
   result(){
     if(this.arrow)return {text:'arrow'}
     const pts=this.points
-    if(pts.length<12)return {}
+    if(pts.length<7)return {}
     const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y)
-    const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys)
-    const center={x:Math.min(...xs)+w/2,y:Math.min(...ys)+h/2},r=(w+h)/4
-    if(r<=22||Math.min(w,h)<.72*Math.max(w,h)||this.length<r*4.95||this.length>r*8||
-      distance(pts[0],pts.at(-1))>r*.52)return {}
-    let turn=0,error=0,a=pts[0]
-    for(const p of pts){
-      const ax=a.x-center.x,ay=a.y-center.y,bx=p.x-center.x,by=p.y-center.y
-      turn+=Math.atan2(ax*by-ay*bx,ax*bx+ay*by)
-      error+=Math.abs(distance(center,p)-r)*distance(a,p)
-      a=p
+    const a=(Math.max(...xs)-Math.min(...xs))/2,b=(Math.max(...ys)-Math.min(...ys))/2
+    const center={x:Math.min(...xs)+a,y:Math.min(...ys)+b},r=(a+b)/2
+    if(r<16||Math.min(a,b)<.64*Math.max(a,b)||this.length<r*4.65||this.length>r*8.2)return {}
+    // Correct modest camera stretch and fit by distance, independent of
+    // drawing speed. Keep sharp corners and multiple loops freehand.
+    const unit=p=>({x:(p.x-center.x)/a,y:(p.y-center.y)/b})
+    if(distance(unit(pts[0]),unit(pts.at(-1)))>1.03)return {}
+    const count=48,samples=[unit(pts[0])]
+    let edge=1,walked=0
+    for(let i=1;i<=count;i++){
+      const at=this.length*i/count
+      while(edge<pts.length-1){
+        const d=distance(pts[edge-1],pts[edge])
+        if(walked+d>=at)break
+        walked+=d;edge++
+      }
+      const p=pts[edge-1],q=pts[edge],f=clamp((at-walked)/Math.max(.001,distance(p,q)),1)
+      samples.push(unit({x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f}))
     }
-    return Math.abs(turn)>5.6&&error/this.length<r*.115?{text:'circle',...center,w:r}:{}
+    const angle=(u,v)=>Math.atan2(u.x*v.y-u.y*v.x,u.x*v.x+u.y*v.y)
+    const diff=(u,v)=>({x:u.x-v.x,y:u.y-v.y})
+    let turn=0,sweep=0,error=0,corners=0,lastCorner=-4
+    for(let i=1;i<=count;i++){
+      const p=samples[i],step=angle(samples[i-1],p)
+      turn+=step;sweep+=Math.abs(step);error+=(Math.hypot(p.x,p.y)-1)**2
+      if(i>=2&&i<=count-2&&i-lastCorner>=3&&
+        Math.abs(angle(diff(p,samples[i-2]),diff(samples[i+2],p)))>1.19){
+        lastCorner=i;corners++
+      }
+    }
+    return Math.abs(turn)>=5.2&&Math.abs(turn)<=7.38&&sweep-Math.abs(turn)<1&&
+      error/count<.14**2&&corners<2?{text:'circle',...center,w:r}:{}
   }
 }
 export class Pen {
@@ -48,19 +68,27 @@ export class Pen {
     this.last=-Infinity;this.aimTime=-Infinity;this.owner=null;this.point=null
     this.contact=null;this.rearm=null;this.rotation=0
   }
-  step(hands,t,settings,display,project){
+  step(hands,t,settings,display,project,onControl=false){
     const dt=t-this.last
-    if(dt>180||dt<=0)this.reset()
-    this.last=t
-    const eligible=hands.filter(h=>['both','either',h.side].includes(settings.hand))
+    if(dt>200||dt<=0)this.reset()
+    const writing=this.contact&&!onControl
     const prior=this.owner
     let h
     if(prior){
-      const near=eligible.filter(h=>h.side===prior.side&&distance(h.palm,prior.palm)<Math.min(.23,Math.max(.12,prior.scale)))
-      if(near.length===1)h=near[0]
-    }else h=eligible.find(h=>h.aim)
+      const reach=Math.min(.23,Math.max(.12,prior.scale))
+      const radius=writing?Math.min(.44,reach+.0034*dt):reach
+      const near=hands.filter(h=>(h.side===prior.side||(writing&&h.side==='unknown'&&hands.length===1))&&
+        distance(h.palm,prior.palm)<radius&&Number.isFinite(h.gap)&&h.grip)
+      if(near.length===1)h=near[0].side==='unknown'?{...near[0],side:prior.side}:near[0]
+      if(!h&&writing){
+        // Expiry is measured from the last matched frame. Never transfer
+        // the pen to a different hand or draw through an unknown sample.
+        this.contact.opening=null
+        return {type:'hold'}
+      }
+    }else h=hands.find(h=>h.aim&&['both','either',h.side].includes(settings.hand))
     if(!h){this.reset();return {type:'lost'}}
-    this.owner=h
+    this.last=t;this.owner=h
     const mapped=project(h.palm,settings.fit,settings.speed)
     const p={x:mapped.x*(display.width-1),y:mapped.y*(display.height-1)}
     const smooth=q=>{
@@ -73,13 +101,22 @@ export class Pen {
     }
     const angle=h.j?Math.atan2(h.j[9].y-h.j[0].y,(h.j[9].x-h.j[0].x)*(settings.cameraAspect||1)):0
     if(this.contact){
-      this.contact.min=Math.min(this.contact.min,h.gap)
-      const lift=Math.min(.375,Math.max(.12,this.contact.min)+.095)
-      if(h.gap>=lift||h.spread){
-        this.contact=null;this.aimTime=t;this.rearm=Math.min(.34,lift-.05)
+      // A tilted palm looks shorter. Use the original scale as a bounded
+      // reference and confirm an ambiguous opening before lifting.
+      const gap=h.gap*Math.min(1,Math.max(.74,h.scale/this.contact.scale))
+      this.contact.min=Math.min(this.contact.min,gap)
+      const base=Math.max(.12,this.contact.min)
+      const lift=Math.min(.535,Math.max(.395,base+.205))
+      const clear=h.spread||h.peace||h.shaka||h.bird||h.aim&&gap>=.65
+      if(clear||gap>=lift){
+        if(!clear){
+          this.contact.opening??=t
+          if(t-this.contact.opening<24)return {type:'hold'}
+        }
+        this.contact=null;this.aimTime=t;this.rearm=Math.min(.34,base+.115)
         return {type:'lift'}
       }
-      if(h.peace||h.shaka||h.bird){this.reset();return {type:'lost'}}
+      this.contact.opening=null
       const da=angle-this.contact.angle
       this.rotation=Math.atan2(Math.sin(da),Math.cos(da))
       this.point=smooth({x:clamp(p.x+this.contact.x,display.width-1),y:clamp(p.y+this.contact.y,display.height-1)})
@@ -87,7 +124,7 @@ export class Pen {
     }
     if(h.spread||h.peace||h.menu||h.bird||h.shaka){this.reset();return {type:'lost'}}
     if(h.pinch&&h.gap<(this.rearm??.34)&&this.point&&t-this.aimTime<220){
-      this.contact={x:this.point.x-p.x,y:this.point.y-p.y,min:h.gap,angle}
+      this.contact={x:this.point.x-p.x,y:this.point.y-p.y,min:h.gap,scale:h.scale,angle}
       this.rearm=null;this.rotation=0
       return {type:'begin',p:this.point}
     }
@@ -228,7 +265,7 @@ export class DrawSession {
       mouse:'Mouse · click and drag'}[this.mode]
   }
   frame(hands,t,settings,display,project){
-    const event=this.pen.step(hands,t,settings,display,project)
+    const event=this.pen.step(hands,t,settings,display,project,!!this.control)
     const {p,type}=event
     if(type==='lost'||type==='hover'&&(this.line||this.control)){
       if(!this.hidden)this.send('inkLost')

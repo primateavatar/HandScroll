@@ -1,4 +1,4 @@
-# Fingermouse 2.8.2
+# Fingermouse 2.8.3
 
 Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
@@ -10,9 +10,9 @@ The gear or menu bar icon opens Settings and suspends desktop input. Choose **Do
 
 ## Draw on the screen
 
-Select **Draw** on the bottom-right panel. Aim with an L. Pinch to start a mark and separate your fingers slightly to finish it.
+Select **Draw** on the bottom-right panel. Aim with an L. Pinch to start a mark. Keep your thumb and index finger together as you move, then separate them clearly to finish.
 
-**Freehand** lets you paint. Hold the end of a straight stroke still for about half a second to make an arrow. Close a loop to smooth it into a circle.
+**Freehand** lets you paint. Hold the end of a straight stroke still for about half a second to make an arrow. Draw a round loop and release near the starting point to snap it into a circle. If the camera briefly loses your fingertips, the pen waits up to 0.2 seconds for the same hand.
 
 **Arrow** pins the arrowhead where you pinch. Release for a quick arrow, turn your wrist in place to rotate it or pull the tail to set the direction and length. To point at the bottom-left corner, pinch there and pull up and right.
 
