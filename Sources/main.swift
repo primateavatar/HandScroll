@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary,.ignoresCycle]
         model.start()
+        AppUpdates.shared.start()
         layout()
         panel.orderFrontRegardless()
     }
@@ -82,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
     }
     @objc private func feedback() { SupportPage.feedback.open() }
-    @objc private func updates() { SupportPage.updates.open() }
+    @MainActor @objc private func updates() { AppUpdates.shared.check() }
     @objc private func pause() { model.togglePause() }
     @objc private func drawMode() { if model.drawing { model.endDrawing() } else { model.startDrawing() } }
     private func icon(_ symbol:String, _ state:String) {
@@ -161,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return true
     }
-    func applicationWillTerminate(_ notification:Notification) { model.shutdown() }
+    func applicationWillTerminate(_ notification:Notification) { model.shutdown(); AppUpdates.shared.onQuit() }
 }
 
 // Import only local calibration and gesture values from the prototype, once.

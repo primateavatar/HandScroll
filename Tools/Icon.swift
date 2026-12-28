@@ -12,6 +12,30 @@ func color(_ rgb:UInt32,_ alpha:Double = 1.0) -> CGColor {
 func ramp(_ colors:[CGColor]) -> CGGradient {
     CGGradient(colorsSpace:space,colors:colors as CFArray,locations:nil)!
 }
+// Share the absolute cubic paths with the Windows assets and the website.
+let mark = try String(contentsOfFile:"Windows/app/mark.svg",encoding:.utf8)
+let hand = CGMutablePath()
+let shapes = mark.components(separatedBy:"<path d=\"").dropFirst()
+precondition(shapes.count == 3)
+for shape in shapes {
+    let tokens = shape.prefix(while:{$0 != "\""}).split(separator:" ")
+    var i=0
+    func point() -> CGPoint {
+        defer { i+=2 }
+        return CGPoint(x:Double(tokens[i])!,y:Double(tokens[i+1])!)
+    }
+    while i<tokens.count {
+        let op=tokens[i]; i+=1
+        switch op {
+        case "M": hand.move(to:point())
+        case "C":
+            let c1=point(),c2=point(),to=point()
+            hand.addCurve(to:to,control1:c1,control2:c2)
+        case "Z": hand.closeSubpath()
+        default: fatalError("Unexpected path command")
+        }
+    }
+}
 func paint(_ scale:Int, _ retina:Bool) {
     let n = scale*(retina ? 2 : 1)
     let c = CGContext(data:nil,width:n,height:n,bitsPerComponent:8,bytesPerRow:n*4,space:space,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -26,20 +50,13 @@ func paint(_ scale:Int, _ retina:Bool) {
     c.restoreGState()
     c.addPath(plate);c.clip()
     c.drawLinearGradient(ramp([color(0xeaFF72),color(0xc5fc2a)]),start:CGPoint(x:210,y:112),end:CGPoint(x:710,y:895),options:[.drawsAfterEndLocation,.drawsBeforeStartLocation])
-    // Two splayed fingers, folded knuckles and a thumb. Match the web mark.
-    c.setStrokeColor(color(0x111210))
-    func stroke(_ from:CGPoint,_ to:CGPoint,_ w:CGFloat) {
-        c.setLineWidth(w); c.move(to:from); c.addLine(to:to); c.strokePath()
-    }
-    stroke(CGPoint(x:461,y:564),CGPoint(x:347,y:311),105)
-    stroke(CGPoint(x:533,y:564),CGPoint(x:645,y:270),105)
-    c.setFillColor(color(0x111210))
-    c.fillEllipse(in:CGRect(x:324,y:469,width:419,height:340))
-    stroke(CGPoint(x:319,y:586),CGPoint(x:380,y:662),93)
-    stroke(CGPoint(x:669,y:538),CGPoint(x:698,y:601),90)
-    c.setStrokeColor(color(0xd8ff49))
-    stroke(CGPoint(x:630,y:567),CGPoint(x:493,y:604), n <= 32 ? 55 : 40)
-    stroke(CGPoint(x:493,y:604),CGPoint(x:535,y:666), n <= 32 ? 55 : 40)
+    c.saveGState()
+    c.translateBy(x:100,y:100)
+    c.scaleBy(x:824.0/1254.0,y:824.0/1254.0)
+    c.setFillColor(color(0x10110f))
+    c.addPath(hand)
+    c.fillPath()
+    c.restoreGState()
     let path = folder.appendingPathComponent("icon_\(scale)x\(scale)\(retina ? "@2x" : "").png")
     let dest = CGImageDestinationCreateWithURL(path as CFURL,UTType.png.identifier as CFString,1,nil)!
     CGImageDestinationAddImage(dest,c.makeImage()!,nil)

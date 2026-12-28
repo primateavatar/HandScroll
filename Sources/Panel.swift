@@ -184,13 +184,14 @@ enum SupportPage:String {
     case feedback, updates
     func open() {
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""
-        if let address = URL(string:"https://fingermouse.vercel.app/support.html#\(rawValue)/mac/\(version)") {
+        if let address = URL(string:"https://fingermouse.app/support.html#\(rawValue)/mac/\(version)") {
             NSWorkspace.shared.open(address)
         }
     }
 }
 
 struct Panel: View {
+    @AppStorage("manualUpdatesOnly") private var manualUpdates = false
     @ObservedObject var model: Controller
     @State private var tab = 0
     @State private var contentHeight:CGFloat = 300
@@ -206,7 +207,10 @@ struct Panel: View {
                 Spacer()
                 Menu {
                     Button("Send feedback…") { SupportPage.feedback.open() }
-                    Button("Check for updates…") { SupportPage.updates.open() }
+                    Button("Check for updates…") { AppUpdates.shared.check() }
+                    Toggle("Automatic updates",isOn:Binding(get:{ !manualUpdates }, set:{ value in
+                        if value != AppUpdates.shared.automatic { AppUpdates.shared.toggle() }
+                    }))
                 } label: {
                     Image(systemName:"questionmark.circle").font(.system(size:17))
                 }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
