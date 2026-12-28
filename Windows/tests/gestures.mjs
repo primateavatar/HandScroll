@@ -134,7 +134,9 @@ test('Draw slider covers 2–32 points, holds off panel and makes no ink',()=>{
 test('Draw tracking loss, other hand and held pinch never bridge strokes',()=>{
   const {run,names}=inkRig()
   run(0,pose());run(30,pose(.5,.5,'pinch'));run(90,pose(.56,.48,'pinch'))
-  run(130,{...pose(.56,.5,'pinch'),side:'right'});run(180,pose(.5,.5,'pinch'))
+  run(130,{...pose(.56,.5,'pinch'),side:'right'})
+  assert.equal(names().filter(n=>n==='inkMove').length,1)
+  run(320,pose(.5,.5,'pinch'))
   assert.equal(names().at(-1),'inkLost')
   assert(!names().includes('inkEnd'))
   assert.equal(names().filter(n=>n==='inkBegin').length,1)
@@ -146,13 +148,17 @@ function drawReplay(){
   const run=(t,...hands)=>c.frame(hands,t,1,draw,{width:1001,height:801})
   return {c,draw,run,names,events}
 }
-test('A slight opening lifts without another sample or a false start',()=>{
+test('A slight opening stays down, a sustained opening lifts and a distinct re-pinch begins',()=>{
   const {run,names}=inkRig(), p=pose(.46,.5,'pinch')
   run(0,pose(.46,.5));run(40,p);run(80,{...p,gap:.24})
   assert.equal(names().at(-1),'inkMove')
   run(120,{...p,gap:.30})
+  assert.equal(names().at(-1),'inkMove')
+  run(145,{...p,gap:.45})
+  assert.equal(names().at(-1),'inkMove')
+  run(180,{...p,gap:.48})
   assert.equal(names().at(-1),'inkEnd')
-  run(160,{...p,gap:.30});run(200,{...p,gap:.28})
+  run(200,{...p,gap:.35})
   assert.equal(names().filter(n=>n==='inkBegin').length,1)
   run(240,p)
   assert.equal(names().at(-1),'inkBegin')
@@ -300,5 +306,74 @@ test('Starting from the centre counts a short first leg but needs two full rever
         }
       }
     }
+  }
+})
+
+test('Fast movement, tilted fingers and brief gaps keep the same stroke until release',()=>{
+  const p=(x,extra={})=>({...pose(x,.46,'pinch'),...extra})
+  for(const middle of [
+    [p(.49,{gap:.31}),p(.50,{gap:.32}),p(.51,{gap:.42})],
+    [p(.48,{scale:.13,gap:.47}),p(.51,{scale:.13,gap:.47})],
+    [p(.52,{scale:.13,gap:.68,aim:true})],
+    [p(.48,{side:'unknown'}),p(.51,{side:'right'})],
+    [p(.50,{gap:Infinity,grip:null})],
+    [null,null],
+    [p(.66)],
+    [p(.99)]
+  ]){
+    const {run,events,names}=inkRig()
+    run(0,pose(.40,.46));run(40,p(.40));run(80,p(.43))
+    middle.forEach((h,i)=>h?run(120+40*i,h):run(120+40*i))
+    run(120+40*middle.length,p(.58));run(160+40*middle.length,pose(.6,.46))
+    assert.equal(names().filter(x=>x==='inkBegin').length,1)
+    assert.equal(names().filter(x=>x==='inkEnd').length,1)
+    assert.equal(names().at(-1),'inkEnd')
+    assert(!names().includes('inkLost'))
+    assert(events.at(-2).data.x>620)
+    assert(!events.some(e=>e.type==='inkMove'&&e.data.x>820))
+  }
+})
+test('An obscured release adds no tail, and a prolonged loss ends capture',()=>{
+  for(const elapsed of [90,280]){
+    const {run,names}=inkRig()
+    run(0,pose());run(40,pose(.5,.5,'pinch'));run(80,pose(.52,.5,'pinch'))
+    run(120);run(80+elapsed,pose(.6,.5))
+    assert.equal(names().filter(x=>x==='inkMove').length,1)
+    assert.equal(names().includes('inkEnd'),elapsed===90)
+    assert.equal(names().includes('inkLost'),elapsed===280)
+  }
+})
+test('A quick loop with missing fingers and motion blur snaps on release',()=>{
+  const {run,events,names}=drawReplay()
+  run(0,pose(.615,.49))
+  for(let i=0;i<=10;i++){
+    const a=i*Math.PI/5
+    if(i===6){run(40+40*i);continue}
+    run(40+40*i,{...pose(.5+.115*Math.cos(a),.49+.125*Math.sin(a),'pinch'),gap:i===3?.48:.15})
+  }
+  run(480,pose(.615,.49))
+  assert.equal(names().filter(n=>n==='inkEnd').length,1)
+  assert.equal(events.at(-1).data.text,'circle')
+})
+test('Fast and uneven circles close in both directions. Arcs and angular marks stay freehand',()=>{
+  const check=points=>{
+    const line=new InkLine(points[0],0,5)
+    points.slice(1).forEach((p,i)=>line.add(p,(i+1)*40))
+    return line.result().text==='circle'
+  }
+  for(const n of [7,9,14,28,54])for(const sign of [-1,1])for(const lap of [.88,1,1.09]){
+    const points=Array.from({length:n+1},(_,i)=>{
+      const a=.42+sign*lap*2*Math.PI*i/n
+      return {x:400+115*Math.cos(a)+2*Math.sin(5*a),y:300+90*Math.sin(a)}
+    })
+    assert(check(points))
+  }
+  for(const shape of ['arc','thin','twice','eight','square']){
+    assert(!check(Array.from({length:61},(_,i)=>{
+      const a=i*Math.PI/30*(shape==='arc'?.75:shape==='twice'?2:1)
+      const x=Math.cos(a),y=Math.sin(shape==='eight'?2*a:a)
+      const s=shape==='square'?Math.max(Math.abs(x),Math.abs(y)):1
+      return {x:100*x/s,y:(shape==='thin'?45:95)*y/s}
+    })),shape)
   }
 })
