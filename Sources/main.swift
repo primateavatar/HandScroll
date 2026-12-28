@@ -78,10 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private func addSupportItems(to menu:NSMenu) {
         menu.addItem(.separator())
+        menu.addItem(withTitle:"Open Screenshots Folder",action:#selector(openShots),keyEquivalent:"").target = self
         menu.addItem(withTitle:"Send feedback…",action:#selector(feedback),keyEquivalent:"").target = self
         menu.addItem(withTitle:"Check for updates…",action:#selector(updates),keyEquivalent:"").target = self
         menu.addItem(.separator())
     }
+    @objc private func openShots() { model.openShots() }
     @objc private func feedback() { SupportPage.feedback.open() }
     @MainActor @objc private func updates() { AppUpdates.shared.check() }
     @objc private func pause() { model.togglePause() }

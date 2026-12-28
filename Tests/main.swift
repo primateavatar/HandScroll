@@ -1253,7 +1253,7 @@ func draw25(x:Double,y:Double,count:Int = 14) -> [[Hand]] {
 }
 let oldArms = Array(repeating:[finger(0.60,0.42,0.94,.left),finger(1.00,0.42,0.86,.right)],count:22)
 let together25 = Array(repeating:pinches25(),count:7)
-let pull25 = draw25(x:0.165,y:0)
+let pull25 = draw25(x:0.165,y:0.024)
 let released25 = Array(repeating:pinches25(0.165,0,left:0.92,right:0.92),count:8)
 let releaseLeft25 = Array(repeating:pinches25(0.165,0,left:0.9),count:7)
 let shot25 = pull25+released25
@@ -1277,8 +1277,8 @@ for shift in [Point(-0.20,0.11),Point(0.20,-0.11)] {
     let start = preview25(shoot([contact]))!.rect
     expect((start.midX-720)*shift.x > 20 && (450-start.midY)*shift.y > 9,
            "The start follows the joined fingertips across both axes")
-    let frames = (0...12).map { pinches25(0.085*Double($0)/12,0,shift) }
-    let held = frames + Array(repeating:pinches25(0.085,0,shift),count:8)
+    let frames = (0...12).map { pinches25(0.085*Double($0)/12,0.034*Double($0)/12,shift) }
+    let held = frames + Array(repeating:pinches25(0.085,0.034,shift),count:8)
     let frame = preview25(shoot(held))!.rect
     expect(abs(frame.midX-start.midX)<=1 && abs(frame.midY-start.midY)<=1,
            "Pulling equally keeps the measured contact point")
@@ -1289,18 +1289,37 @@ for shift in [Point(-0.20,0.11),Point(0.20,-0.11)] {
 }
 expect(preview25(shoot([pinches25(0,0,Point(0.02,-0.014))]))?.rect.origin == CGPoint(x:720,y:450),
        "Small contact tremor near centre stays centred")
-let square25 = captures(shoot(shot25))
-expect(square25.count == 1 && square25[0].width == square25[0].height &&
-       square25[0].width > 400 && abs(square25[0].midX-720) <= 1 && abs(square25[0].midY-450) <= 1,
-       "Sideways pull yields one centred square, never a thin strip")
-let shake25 = (0..<32).map { pinches25(0.165, $0.isMultiple(of:2) ? 0.005 : -0.005) }
+let wide25 = captures(shoot(shot25))
+expect(wide25.count == 1 && wide25[0].width > 4*wide25[0].height && wide25[0].height >= 28 &&
+       wide25[0].width > 400 && abs(wide25[0].midX-720) <= 1 && abs(wide25[0].midY-450) <= 1,
+       "A shallow diagonal yields a wide rectangle immediately")
+let shake25 = (0..<32).map { pinches25(0.165, 0.024+($0.isMultiple(of:2) ? 0.005 : -0.005)) }
 let afterShake25 = captures(shoot(pull25+shake25+released25))
-expect(afterShake25.count == 1 && afterShake25[0].width == afterShake25[0].height &&
-       abs(afterShake25[0].width-square25[0].width) <= 5,
-       "Small vertical tremor cannot change a square into a strip")
-let move25 = Array(repeating:pinches25(0.165,0,Point(0.095,0.085)),count:10)
+expect(afterShake25.count == 1 && afterShake25[0].width > 3*afterShake25[0].height &&
+       abs(afterShake25[0].width-wide25[0].width) <= 5,
+       "Vertical tremor never affects the width")
+let level25 = draw25(x:0.165,y:0)
+let rise25 = draw25(x:0,y:0.14)
+expect(preview25(shoot(level25))?.stage == .framing && preview25(shoot(level25))?.rect.height == 0 &&
+       captures(shoot(level25+released25)).isEmpty,"A purely sideways pull guides, never invents a square")
+expect(preview25(shoot(rise25))?.stage == .framing && captures(shoot(rise25+released25)).isEmpty,
+       "A purely vertical pull guides without saving a blank rectangle")
+let tall25 = captures(shoot(rise25+Array(repeating:pinches25(0.017,0.14),count:10)+released25))
+expect(tall25.count == 1 && tall25[0].height > 4*tall25[0].width,"A vertical start allows a narrow portrait crop")
+let resized25 = level25+Array(repeating:pinches25(0.165,0.045),count:15)
+let shallow25 = preview25(shoot(resized25))!.rect
+expect(shallow25.height > wide25[0].height*1.7 && shallow25.width == wide25[0].width &&
+       captures(shoot(resized25+released25)) == [shallow25],"Height changes independently after a sideways start")
+let narrower25 = resized25+Array(repeating:pinches25(0.063,0.045),count:15)
+let narrowRect25 = preview25(shoot(narrower25))!.rect
+expect(narrowRect25.width < shallow25.width/2 && narrowRect25.height == shallow25.height,
+       "Width changes independently during the same pinch")
+let flipped25 = narrower25+Array(repeating:pinches25(0.063,-0.045),count:15)
+expect(preview25(shoot(flipped25))?.leftHigh == false &&
+       captures(shoot(flipped25+released25)).count == 1,"Crossing a level line keeps both corners live")
+let move25 = Array(repeating:pinches25(0.165,0.024,Point(0.095,0.085)),count:10)
 let moved25 = captures(shoot(pull25+move25+released25))
-expect(moved25.count == 1 && abs(moved25[0].width-square25[0].width) <= 5 && moved25[0].midX > 820 &&
+expect(moved25.count == 1 && abs(moved25[0].width-wide25[0].width) <= 5 && moved25[0].midX > 820 &&
        moved25[0].midY < 365,"Both pinches together move the selection without resizing it")
 let diagonal25 = draw25(x:0.19,y:0.106)
 let diagonalRect25 = captures(shoot(diagonal25+released25))
@@ -1311,9 +1330,9 @@ expect(captures(shoot(draw25(x:0.19,y:-0.106)+released25)) == diagonalRect25,
 expect(captures(shoot(pull25+releaseLeft25)).isEmpty &&
        preview25(shoot(pull25+releaseLeft25))?.stage == .releaseOther,"First release freezes and prompts for the second")
 let other25 = Array(repeating:[pinches25(0.105,0.055,right:0.95)[1]],count:6)
-expect(captures(shoot(pull25+releaseLeft25+other25)) == square25,
+expect(captures(shoot(pull25+releaseLeft25+other25)) == wide25,
        "A released hand can leave the camera before the other opens")
-expect(captures(shoot(pull25+[[]]+released25)) == square25,"A brief tracking gap followed by two confirmed openings still saves")
+expect(captures(shoot(pull25+[[]]+released25)) == wide25,"A brief tracking gap followed by two confirmed openings still saves")
 expect(captures(shoot(pull25+noHand+Array(repeating:[],count:8)+released25)).isEmpty,
        "Sustained loss before opening cancels instead of capturing")
 expect(captures(shoot(pull25+releaseLeft25+noHand)).isEmpty,"One opening and a lost hand never commit")
@@ -1323,13 +1342,13 @@ expect(captures(shoot(pull25+[released25[0]]+noHand)).isEmpty,"A missing observa
 expect(captures(shoot(shot25+shot25)).count == 2,"Touch again to rearm without lowering both hands")
 expect(captures(shoot(shot25+Array(repeating:pinches25(0.165),count:15)+released25)).count == 1,
        "Repeated openings without renewed contact cannot duplicate a shot")
-expect(captures(shoot(together25+[[],[],[]]+shot25)) == square25,"Short fingertip occlusion at contact retains the origin")
+expect(captures(shoot(together25+[[],[],[]]+shot25)) == wide25,"Short fingertip occlusion at contact retains the origin")
 expect(captures(shoot(pull25+Array(pull25.reversed())+released25)).isEmpty,"Close the selection to cancel before releasing")
 for hz in [15,24,30,60] {
-    let route = draw25(x:0.16,y:0,count:hz/2)
+    let route = draw25(x:0.16,y:-0.021,count:hz/2)
     let delay = Array(repeating:pinches25(0.16,0,left:0.9),count:hz/4)
     let rects = captures(shoot(route+delay+released25,hz:Double(hz)))
-    expect(rects.count == 1 && rects[0].width == rects[0].height &&
+    expect(rects.count == 1 && rects[0].width > 4*rects[0].height &&
            rects[0].minY >= 0 && rects[0].maxY <= 900,"Staggered release at \(hz) fps")
 }
 var pending25 = Interaction()
@@ -1371,6 +1390,15 @@ for side in [Side.left,.right] {
                "One compact fit covers both diagonals, including mirrored hand and swapped labels")
     }
 }
+let desktop292 = FileManager.default.urls(for:.desktopDirectory,in:.userDomainMask)[0]
+expect(RegionCapture.destination(nil) == desktop292 && RegionCapture.destination("") == desktop292 &&
+       RegionCapture.destination("relative/path") == desktop292,"No custom save folder uses the macOS desktop")
+let sample292 = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/My Shots",isDirectory:true)
+for setting in ["~/Documents/My Shots",sample292.path,sample292.absoluteString] {
+    expect(RegionCapture.destination(setting).path == sample292.path,"User-selected Screenshot folder is respected")
+}
+expect(RegionCapture.label(sample292) == "~/Documents/My Shots","Saved confirmation shows the real destination")
+print("Screenshot destination: \(RegionCapture.label(RegionCapture.folder))")
 func checkPNG23() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("HandScroll-Test-\(UUID())")
     defer { try? FileManager.default.removeItem(at:folder) }

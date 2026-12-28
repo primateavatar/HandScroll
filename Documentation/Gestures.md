@@ -1,4 +1,4 @@
-# Fingermouse 2.9.1
+# Fingermouse 2.9.2
 
 Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
@@ -28,13 +28,15 @@ Wave either open hand left, right, left from the wrist. **Clear** lights up duri
 
 Pinch each thumb to its index finger. Touch those two pinches together in front of you. A blue point appears near where the four fingertips meet on your main display. A small area around the middle snaps to dead centre. Left, Right, Either and Both all support this gesture.
 
-Keep pinching. Pull sideways for a square or diagonally for a rectangle. Move both hands together to position the frame. The frame uses the size of your calibrated reach.
+Keep pinching and pull to opposite corners. Move one pinch sideways to change the width or up and down to change the height. For a wide strip, keep your hands almost level. For a tall strip, keep them close together horizontally. Move both hands together to reposition the frame.
 
-When the frame turns mint and says **Release both to save**, open both pinches in view of the camera. Opening the first freezes the frame. The second release takes the screenshot. A thumbnail confirms the PNG is saved to **Pictures/HandScroll**.
+When the frame turns mint and says **Release both to save**, open both pinches in view of the camera. Opening the first freezes the frame. The second release takes the screenshot. A thumbnail shows the folder where Fingermouse saved the PNG.
 
 To cancel, lower a hand out of view before releasing. To try again, touch your pinches together. For zoom in Both mode, start with your pinches well apart.
 
-Under **Gestures → Two-hand screenshot**, choose **Allow screenshots** to set up macOS Screen Recording, or grant access on your first attempt. If macOS asks for a relaunch, reopen Fingermouse. Repeat the gesture after granting access. **Open folder** shows your PNGs in **Pictures/HandScroll**. The gesture leaves the system screenshot shortcut and its save location unchanged.
+Under **Gestures → Two-hand screenshot**, choose **Allow screenshots** to set up macOS Screen Recording, or grant access on your first attempt. If macOS asks for a relaunch, reopen Fingermouse. Repeat the gesture after granting access.
+
+Right-click the Dock icon and choose **Open Screenshots Folder**. Fingermouse follows the folder selected in **Shift–Command–5 → Options → Save to**, defaulting to the Desktop. macOS may ask for permission to use that folder. Files from 2.9.1 and earlier remain in **Pictures/HandScroll**. On Windows, use **Open Screenshots Folder** in the tray menu. Older Windows captures remain in **Pictures/HandRiot**.
 
 ## Minimise the front window
 

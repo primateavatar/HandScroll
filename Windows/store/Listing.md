@@ -12,7 +12,7 @@ Control your Windows PC with hand gestures. Point, pinch, scroll and capture a r
 
 Give your mouse a break. Map four comfortable corners to your screen, then steer the pointer with your fist. Pinch to click, drag a selection, scroll with a peace sign or sweep your palm to switch virtual desktops.
 
-Need a screenshot? Touch two pinches together and pull them apart. Release both to save the outlined region as a PNG in Pictures / HandRiot. A small hand preview shows what the camera sees. Pause from the panel or the system tray.
+Need a screenshot? Touch two pinches together, then pull to opposite corners. Release both to save the outlined rectangle as a PNG in the Windows Screenshots folder. A small hand preview shows what the camera sees. Pause from the panel or the system tray.
 
 Hand tracking runs locally. Fingermouse does not record video or audio, upload screenshots or require an in-app account. You can enable a shortcut for Skydive separately. Windows 11 x64, Microsoft Edge WebView2 Runtime and a webcam are required. Desktop controls target the primary screen.
 

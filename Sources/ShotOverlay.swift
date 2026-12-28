@@ -25,7 +25,7 @@ private struct ShotView: View {
         .shadow(color:.black.opacity(0.3),radius:8,y:2)
     }
 
-    private var receipt:some View {
+    private func receipt(_ file:URL) -> some View {
         HStack(spacing:14) {
             if let thumbnail {
                 Image(nsImage:thumbnail).resizable().scaledToFit()
@@ -39,7 +39,9 @@ private struct ShotView: View {
                     Image(systemName:"checkmark.circle.fill").foregroundStyle(mint)
                     Text("Screenshot saved").foregroundStyle(.white)
                 }.font(.system(size:15,weight:.semibold))
-                Text("Pictures/HandScroll").foregroundStyle(.white.opacity(0.75)).font(.system(size:13))
+                Text(RegionCapture.label(file.deletingLastPathComponent()))
+                    .foregroundStyle(.white.opacity(0.8)).font(.system(size:13))
+                    .lineLimit(1).truncationMode(.middle).frame(maxWidth:320,alignment:.leading)
             }
         }
         .padding(12).padding(.trailing,6)
@@ -55,7 +57,7 @@ private struct ShotView: View {
         return ZStack {
             Canvas { ctx,size in
                 let centre = CGPoint(x:r.midX,y:r.midY)
-                let joined = preview.stage == .joined || r.isEmpty
+                let joined = preview.stage == .joined
                 var shade = Path(CGRect(origin:.zero,size:size))
                 if !joined { shade.addRect(r) }
                 ctx.fill(shade,with:.color(.black.opacity(joined ? 0.20 : 0.40)),style:FillStyle(eoFill:true))
@@ -63,11 +65,13 @@ private struct ShotView: View {
                     let mark = Path(ellipseIn:CGRect(x:centre.x-17,y:centre.y-17,width:34,height:34))
                     ctx.fill(mark,with:.color(dusk.opacity(0.95)))
                     ctx.stroke(mark,with:.color(tint),lineWidth:2.5)
-                    ctx.draw(Text("↔").font(.system(size:21,weight:.bold)).foregroundColor(.white),at:centre)
+                    ctx.draw(Text("⤢").font(.system(size:21,weight:.bold)).foregroundColor(.white),at:centre)
                     return
                 }
-                ctx.stroke(Path(r),with:.color(.black.opacity(0.62)),lineWidth:4)
-                ctx.stroke(Path(r),with:.color(tint),lineWidth:2)
+                // Keep a level or vertical pull visible until it has area.
+                let outline = CGRect(x:r.minX,y:r.minY,width:max(1,r.width),height:max(1,r.height))
+                ctx.stroke(Path(outline),with:.color(.black.opacity(0.62)),lineWidth:4)
+                ctx.stroke(Path(outline),with:.color(tint),lineWidth:2)
                 for sign in [-1.0,1.0] {
                     let x = r.midX+sign*r.width/2
                     let y = r.midY+sign*(preview.leftHigh ? 1 : -1)*r.height/2
@@ -77,7 +81,7 @@ private struct ShotView: View {
                 }
             }
             GeometryReader { geo in
-                let joined = preview.stage == .joined || r.isEmpty
+                let joined = preview.stage == .joined
                 let top = r.minY > 98 || (r.maxY > geo.size.height-88 && r.midY > geo.size.height/2)
                 let icon = joined ? "viewfinder" : (ready ? "camera.fill" : "arrow.up.left.and.arrow.down.right")
                 let hintX = min(geo.size.width-130,max(130,r.midX))
@@ -95,7 +99,7 @@ private struct ShotView: View {
             case .message(let text,let success):
                 pill(text,success ? "checkmark.circle.fill" : "info.circle.fill",success ? mint : amber)
                     .padding(.top,52)
-            case .saved: receipt.padding(.top,52)
+            case .saved(let file): receipt(file).padding(.top,52)
             case .frame(let preview): selection(preview)
             }
         }.ignoresSafeArea().allowsHitTesting(false)
