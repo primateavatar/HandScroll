@@ -48,6 +48,19 @@ test('swipe switches once and pointing resumes without mouse input',()=>{
   run(370,pose(.32,.52,'spread'));run(750,pose(.5,.52,'spread'));run(790,pose())
   assert.deepEqual(names(),['next']);assert.equal(events.at(-1).type,'move')
 })
+test('rightward palm swipe selects the previous desktop, with no trackpad input',()=>{
+  const {run,names}=rig()
+  run(0,pose(.3,.55,'spread'));run(85,pose(.52,.5,'spread'))
+  assert.deepEqual(names(),['previous'])
+})
+test('disabled swipes, wrong hand and vertical palm sweeps never change desktops',()=>{
+  for (const [settings,x,y] of [[{swipe:false},.35,.5],[{hand:'right'},.35,.5],[{},.53,.28]]) {
+    const {c,run,names}=rig()
+    Object.assign(c.settings,settings)
+    run(0,pose(.55,.5,'spread'));run(100,pose(x,y,'spread'))
+    assert.deepEqual(names(),[])
+  }
+})
 test('hold gesture latches and voice is opt in',()=>{
   for(const gesture of ['bird','shaka']){
     const {c,run,names}=rig()
