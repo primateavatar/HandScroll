@@ -49,6 +49,10 @@ namespace HandRiot {
             menu.Items.Add("Settings",null,(s,e)=>Settings());
             menu.Items.Add("Pause / resume",null,(s,e)=>Toggle());
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Open Screenshots Folder",null,(s,e)=>{
+                try {Process.Start(new ProcessStartInfo(Desktop.ScreenshotFolder()){UseShellExecute=true});}
+                catch {MessageBox.Show("Couldn’t open your Windows screenshots folder.","Fingermouse");}
+            });
             menu.Items.Add("Send feedback…",null,(s,e)=>Support(false));
             menu.Items.Add("Check for updates…",null,(s,e)=>Support(true));
             if(!test&&Updates.CanInstall){

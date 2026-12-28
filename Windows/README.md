@@ -19,11 +19,11 @@ Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings
 | Move a peace sign vertically | Scroll, flick and relax for momentum |
 | Sweep an open hand | Switch existing virtual desktops |
 | Raise the middle finger for half a second | Minimise the foreground window |
-| Touch both pinches, spread them apart, open both | Save the selected region to Pictures / HandRiot |
+| Touch both pinches, pull to opposite corners, open both | Save a free rectangle to the Windows Screenshots folder |
 | In Both mode, pinch far apart and vary the distance | Zoom in apps supporting Ctrl + plus or minus |
 | Extend thumb and little finger | Send Ctrl + Alt + S if enabled. Assign that shortcut in Skydive first. |
 
-The screenshot gesture works in all hand settings when enabled. Keep both hands visible. Losing tracking cancels the selection. Protected windows and elevated processes can block capture or input. Tracking performance depends on lighting, camera position and CPU. Use a physical input device as a backup.
+Move one pinch horizontally to change width, vertically to change height, or move both together to reposition. Select **Open Screenshots Folder** in the tray to find saved PNGs. Versions through 2.9.1 saved to Pictures / HandRiot. The screenshot gesture works in all hand settings when enabled. Keep both hands visible. Losing tracking cancels the selection. Protected windows and elevated processes can block capture or input. Tracking performance depends on lighting, camera position and CPU. Use a physical input device as a backup.
 
 ## Draw on the screen
 

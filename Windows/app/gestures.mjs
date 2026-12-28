@@ -54,10 +54,9 @@ export function choose(hands,side,prior){
   const possible=hands.filter(h=>side==='either'||side==='both'||h.side===side)
   return prior?possible.sort((a,b)=>dist(a.palm,prior)-dist(b.palm,prior))[0]:possible[0]
 }
-function region(a,b,origin,ratio,square){
+function region(a,b,origin){
   const cx=origin.x+(a.x+b.x)*.78,cy=origin.y+(a.y+b.y)*.95
-  let w=limit((b.x-a.x)*1.56),h=limit(Math.abs(b.y-a.y)*1.9)
-  if(square){w=Math.min(w,1/ratio);h=w*ratio}
+  const w=limit(Math.abs(b.x-a.x)*1.56),h=limit(Math.abs(b.y-a.y)*1.9)
   return {x:limit(cx-w/2,0,1-w),y:limit(cy-h/2,0,1-h),w,h}
 }
 export class Controller {
@@ -120,17 +119,16 @@ export class Controller {
       s.freeze=null
       const [a,b]=pair.map((h,i)=>diff(h.grip,s.grips[i]))
       const dx=b.x-a.x,dy=Math.abs(b.y-a.y)
-      if(dx*cam<.04){
-        if(s.ready)return this.finish('cancel')
-        return 'Pull apart'
-      }
-      if(dy>Math.max(.067,.4*dx*cam))s.square=false
-      const next=region(a,b,s.origin,opt.aspect,s.square)
+      if(!s.rect&&Math.hypot(dx*cam,dy)<.04)return 'Pull to opposite corners'
+      const next=region(a,b,s.origin)
       if(!s.rect)s.rect=next
       else for(const k in next)s.rect[k]+=.56*(next[k]-s.rect[k])
       s.ready=s.rect.w>.032&&s.rect.h>.04
       this.emit('frame',s.rect)
-      return s.ready?'Release both to save':'Pull apart'
+      if(s.ready)return 'Release both to save'
+      if(s.rect.w>.032)return 'Move a pinch up or down'
+      if(s.rect.h>.04)return 'Move a pinch sideways'
+      return 'Pull to opposite corners'
     }
     if(this.zoom){
       if(hands.length!==2||hands.some(h=>h.gap>.55)){
@@ -152,9 +150,9 @@ export class Controller {
       const centre=mix(a.grip,b.grip,.5)
       const axis=d=>.5+Math.sign(d)*limit((Math.abs(d)-.016)*1.35,0,.45)
       const origin={x:axis(centre.x-.5),y:axis(centre.y-.54)}
-      this.shot={origin,start:t,last:t,palms:[a.palm,b.palm],grips:[a.grip,b.grip],square:true,count:[0,0],open:[false,false]}
+      this.shot={origin,start:t,last:t,palms:[a.palm,b.palm],grips:[a.grip,b.grip],count:[0,0],open:[false,false]}
       this.emit('frame',{...origin,w:0,h:0})
-      return 'Pull apart'
+      return 'Pull to opposite corners'
     }
     if(opt.hand==='both'&&distance>.35&&a.pinch&&b.pinch){
       this.resetAction();this.zoom={distance,at:t};return 'Zoom'

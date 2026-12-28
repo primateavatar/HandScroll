@@ -66,19 +66,37 @@ namespace HandRiot {
             ink=new InkWindow(host);
             ink.Begin();
         }
+        // Use the Windows known folder so moves and redirects are respected.
+        [DllImport("shell32.dll",ExactSpelling=true)]
+        static extern int SHGetKnownFolderPath(ref Guid folder,uint flags,IntPtr token,out IntPtr path);
+        internal static string ScreenshotFolder(){
+            var id=new Guid("b7bede81-df94-4682-a7d8-57a52620b86f");
+            IntPtr path;
+            int hr=SHGetKnownFolderPath(ref id,0x4000,IntPtr.Zero,out path); // KF_FLAG_DONT_VERIFY
+            string folder=null;
+            try {
+                if(hr==0&&path!=IntPtr.Zero)folder=Marshal.PtrToStringUni(path);
+            } finally {Marshal.FreeCoTaskMem(path);}
+            if(string.IsNullOrWhiteSpace(folder)){
+                var pictures=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+                if(string.IsNullOrWhiteSpace(pictures))throw new IOException("No Pictures folder");
+                folder=Path.Combine(pictures,"Screenshots");
+            }
+            return Directory.CreateDirectory(folder).FullName;
+        }
         void Preview(Command c, Rectangle s){
             int l=s.Left+Pixel(c.x,s.Width), t=s.Top+Pixel(c.y,s.Height);
             selected=Rectangle.FromLTRB(l,t,s.Left+Pixel(c.x+c.w,s.Width),s.Top+Pixel(c.y+c.h,s.Height));
-            outline.Bounds=selected.Width<8||selected.Height<8?new Rectangle(l-10,t-10,20,20):selected;
+            outline.Bounds=selected.Width<8&&selected.Height<8 ? new Rectangle(l-10,t-10,20,20) :
+                new Rectangle(l,t,Math.Max(8,selected.Width),Math.Max(8,selected.Height));
             outline.Show();
         }
         string Capture(Rectangle s) {
             var r=Rectangle.Intersect(s,selected);
             EndSelection();
             if(r.Width<32||r.Height<32)return "Selection too small";
-            var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"HandRiot");
-            Directory.CreateDirectory(folder);
-            string name=Path.Combine(folder,"HandRiot-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".png");
+            var folder=ScreenshotFolder();
+            string name=Path.Combine(folder,"Screenshot "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss")+" Fingermouse "+Guid.NewGuid().ToString("N").Substring(0,8)+".png");
             double old=host.Opacity;
             try {
                 ink?.Hide();
@@ -86,10 +104,10 @@ namespace HandRiot {
                 DwmFlush();
                 using(var picture=new Bitmap(r.Width,r.Height,PixelFormat.Format24bppRgb)){
                     using(var g=Graphics.FromImage(picture))g.CopyFromScreen(r.Location,Point.Empty,r.Size);
-                    picture.Save(name,ImageFormat.Png);
+                    using(var output=new FileStream(name,FileMode.CreateNew,FileAccess.Write,FileShare.None))picture.Save(output,ImageFormat.Png);
                 }
             } finally {host.Opacity=old;ink?.Show();}
-            return "Saved · Pictures / HandRiot";
+            return "Saved · "+new DirectoryInfo(folder).Name;
         }
         public string Act(Command c) {
             // Native guard as well as gesture arbitration. Only Mouse can

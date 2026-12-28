@@ -79,6 +79,36 @@ test('joined pinches preview and need two confirmed releases',()=>{
   run(175,pose(.3,.45),pose(.7,.65));run(200,pose(.3,.45),pose(.7,.65))
   assert.deepEqual(names(),['frame','frame','capture'])
 })
+test('two corners control width and height independently with either starting direction',()=>{
+  for(const direction of [1,-1]){
+    const {run,events,names}=rig()
+    run(0,...together())
+    let time=0
+    function frame(x,y){
+      const pair=together().map((h,i)=>({...h,grip:{x:h.grip.x+(i?x:-x),y:h.grip.y+(i?y:-y)*direction}}))
+      for(let j=0;j<14;j++)run(time+=30,...pair)
+      return {...events.at(-1).data}
+    }
+    const level=frame(.18,0)
+    assert.equal(level.h,0)
+    const wide=frame(.18,.016)
+    assert(wide.w>wide.h*7&&wide.w===level.w)
+    const thin=frame(.019,.016)
+    assert(Math.abs(thin.h-wide.h)<.0001&&thin.w<wide.w/5)
+    const tall=frame(.019,.16)
+    assert(tall.h>tall.w*7&&Math.abs(tall.w-thin.w)<.0001)
+    for(let i=0;i<2;i++)run(time+=30,...together().map(h=>({...h,gap:.9})))
+    assert.equal(names().at(-1),'capture')
+    assert.deepEqual(events.at(-1).data,tall)
+  }
+})
+test('no square is manufactured when both pinches stay level',()=>{
+  const {run,names}=rig()
+  run(0,...together())
+  run(50,pose(.3,.55,'pinch'),pose(.7,.55,'pinch'))
+  run(90,pose(.3,.55),pose(.7,.55));run(125,pose(.3,.55),pose(.7,.55))
+  assert.equal(names().at(-1),'cancel')
+})
 test('lost hands cancel capture and separated pinches never arm it',()=>{
   const {run,names}=rig()
   run(0,pose(.3,.45,'pinch'),pose(.7,.65,'pinch'));assert.deepEqual(names(),[])
