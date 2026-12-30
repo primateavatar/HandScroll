@@ -56,6 +56,7 @@ final class Controller: ObservableObject {
     private var running = false
     private var generation = 0
     private var lastFrame = 0.0
+    private var frameWatchdog = FrameWatchdog()
     private var lastUI = 0.0
     private var lastPreview = -100.0
     private var spaceChange = SpaceTransition()
@@ -472,9 +473,18 @@ final class Controller: ObservableObject {
             power = TrackingPower()
             generation += 1; running = true
             label = "Starting camera"; lastFrame = CACurrentMediaTime()
+            frameWatchdog = FrameWatchdog()
             camera.start(generation)
-        } else if running && CACurrentMediaTime() - lastFrame > (ready ? 4.5 : 12.0) {
-            fail("No camera frames. Check the camera and retry.")
+        } else if running {
+            let now = CACurrentMediaTime()
+            switch frameWatchdog.poll(at:now,lastFrame:lastFrame,ready:ready,modal:NSApp.modalWindow != nil) {
+            case .suspend, .resume:
+                resetInput(keepDrawing:true)
+                lastFrame = now
+                suspendedUntil = max(suspendedUntil,now+0.20)
+            case .timeout: fail("No camera frames. Check the camera and retry.")
+            case .wait: break
+            }
         }
         refreshIcon()
     }
@@ -646,7 +656,7 @@ final class Controller: ObservableObject {
         guard running && generation == frame.generation && !paused && !sleeping else { return }
         let now = CACurrentMediaTime()
         lastFrame = now
-        if now-frame.time > 0.2 { resetInput(keepDrawing:true); return }
+        if NSApp.modalWindow != nil || now-frame.time > 0.2 { resetInput(keepDrawing:true); return }
         power.processed()
         if !ready { ready = true; refreshIcon() }
         if var session = calibrator {
