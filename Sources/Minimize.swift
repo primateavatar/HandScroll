@@ -4,13 +4,17 @@ import ApplicationServices
 // A completed hold stays latched across a dropped frame, a pause, and a
 // hand-selection change. Require observed release before another window can go.
 struct MinimizeHold {
-    static let duration = 0.48
+    // A fifth of a second at normal camera rates. Require four positive
+    // observations even on slow cameras, and never credit a missing frame.
+    static let duration = 0.20
+    static var durationLabel: String { String(format: "%.1fs", duration) }
     private struct Start {
         let palm: Point
         let scale: Double
         let side: Side?
         var frames = 1
         var lastSeen:Double
+        var interrupted = false
         var observed:Double = 0
     }
     private var start: Start?
@@ -37,6 +41,7 @@ struct MinimizeHold {
         if signs.isEmpty, let mark = start, t-mark.lastSeen <= 0.10,
            visible.allSatisfy({ !$0.open && !$0.victory && !$0.pointing && !$0.middleRaised &&
                $0.side == mark.side && $0.palm.distance(mark.palm) < mark.scale*0.48 }) {
+            start?.interrupted = true
             return InteractionFrame(gesture:Feedback("Hold to minimise",progress:mark.observed/Self.duration))
         }
         guard signs.count == 1, let hand = signs.first else { start = nil; return nil }
@@ -47,12 +52,13 @@ struct MinimizeHold {
             start = Start(palm:hand.palm,scale:hand.scale,side:hand.side,lastSeen:t)
             return InteractionFrame(gesture:Feedback("Hold to minimise"),hand:hand,beganMinimize:true)
         }
-        mark.observed += min(0.068,t - mark.lastSeen)
+        if !mark.interrupted { mark.observed += min(0.068,t - mark.lastSeen) }
+        mark.interrupted = false
         mark.lastSeen = t
         mark.frames += 1
         start = mark
         let fraction = min(1,(mark.observed + 1e-8)/Self.duration)
-        if fraction >= 1, mark.frames >= 6 {
+        if fraction >= 1, mark.frames >= 4 {
             start = nil
             latched = true
             return InteractionFrame(gesture:Feedback("Minimise window",.minimize),hand:hand)

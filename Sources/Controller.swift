@@ -9,6 +9,7 @@ final class Controller: ObservableObject {
         case result(String)
     }
     private let camera = Camera()
+    private(set) var power = TrackingPower()
     private var input = Interaction()
     private var minimizer = WindowMinimizer(focused:FocusedWindow.current, minimize:{ $0.minimize() })
     @Published private(set) var windowHint: WindowHint?
@@ -59,7 +60,8 @@ final class Controller: ObservableObject {
     private var lastPreview = -100.0
     private var spaceChange = SpaceTransition()
     var showOnCurrentSpace: (() -> Void)?
-    private var sleeping = false
+    private var inactive = Set<Notification.Name>()
+    private var sleeping: Bool { !inactive.isEmpty }
     @Published private(set) var askedAX = false
     @Published private var askingCamera = false
     private var icon = ""
@@ -323,13 +325,9 @@ final class Controller: ObservableObject {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self,selector:#selector(resetTargets),name:NSWorkspace.didActivateApplicationNotification,object:nil)
         center.addObserver(self,selector:#selector(spaceChanged),name:NSWorkspace.activeSpaceDidChangeNotification,object:nil)
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
-                     NSWorkspace.sessionDidResignActiveNotification] {
-            center.addObserver(self, selector:#selector(sleep), name:name, object:nil)
-        }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
-                     NSWorkspace.sessionDidBecomeActiveNotification] {
-            center.addObserver(self, selector:#selector(wake), name:name, object:nil)
+        for (pause,resume) in Self.sleepEvents {
+            center.addObserver(self,selector:#selector(statusChanged(_:)),name:pause,object:nil)
+            center.addObserver(self,selector:#selector(statusChanged(_:)),name:resume,object:nil)
         }
         NotificationCenter.default.addObserver(self, selector:#selector(screenChanged),
             name:NSApplication.didChangeScreenParametersNotification,object:nil)
@@ -348,6 +346,7 @@ final class Controller: ObservableObject {
         watchdog = monitor
         RunLoop.main.add(monitor,forMode:.common)
         timer = Timer.scheduledTimer(withTimeInterval:0.85, repeats:true) { [weak self] _ in self?.refresh() }
+        timer?.tolerance = 0.1
         refresh()
     }
     @objc private func resetTargets() {
@@ -372,8 +371,21 @@ final class Controller: ObservableObject {
         }
         resize?()
     }
-    @objc private func sleep() { sleeping = true; stop() }
-    @objc private func wake() { sleeping = false; refresh() }
+    // A screen waking must not override an inactive login session.
+    private static let sleepEvents: [Notification.Name:Notification.Name] = [
+        NSWorkspace.willSleepNotification:NSWorkspace.didWakeNotification,
+        NSWorkspace.screensDidSleepNotification:NSWorkspace.screensDidWakeNotification,
+        NSWorkspace.sessionDidResignActiveNotification:NSWorkspace.sessionDidBecomeActiveNotification
+    ]
+    @objc private func statusChanged(_ event:Notification) {
+        if Self.sleepEvents[event.name] != nil {
+            inactive.insert(event.name)
+            if running { stop() }
+        } else if let entry = Self.sleepEvents.first(where:{ $0.value == event.name }) {
+            inactive.remove(entry.key)
+            if !sleeping { refresh() }
+        }
+    }
     func shutdown() {
         timer?.invalidate(); watchdog?.invalidate()
         NotificationCenter.default.removeObserver(self)
@@ -381,6 +393,7 @@ final class Controller: ObservableObject {
         stop()
     }
     private func stop() {
+        power = TrackingPower()
         generation += 1; running = false; ready = false
         calibrator = nil; hands = []; progress = 0; label = "Camera off"
         camera.stop(); resetInput(); resize?()
@@ -429,6 +442,7 @@ final class Controller: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
     func refresh() {
+        power.sample()
         let auth = AVCaptureDevice.authorizationStatus(for:.video)
         let trust = Output.trusted
         if settingsOpen && options.screenshotsEnabled {
@@ -455,6 +469,7 @@ final class Controller: ObservableObject {
         if sleeping || paused || auth != .authorized {
             if running { stop() }
         } else if !running && problem == nil {
+            power = TrackingPower()
             generation += 1; running = true
             label = "Starting camera"; lastFrame = CACurrentMediaTime()
             camera.start(generation)
@@ -632,6 +647,7 @@ final class Controller: ObservableObject {
         let now = CACurrentMediaTime()
         lastFrame = now
         if now-frame.time > 0.2 { resetInput(keepDrawing:true); return }
+        power.processed()
         if !ready { ready = true; refreshIcon() }
         if var session = calibrator {
             guard session.step != .complete else { return }

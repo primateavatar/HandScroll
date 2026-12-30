@@ -40,7 +40,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
     private var session: AVCaptureSession?
     private var generation = 0
-    private var last = -100.0
+    private var cadence = TrackingCadence()
+    private let delivery = DispatchSemaphore(value:1)
     private var failures = 0
     var onFrame: ((HandFrame) -> Void)?
     var onError: ((Int,String) -> Void)?
@@ -70,7 +71,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             self.session = nil
             self.generation = id
             self.failures = 0
-            self.last = -100
+            self.cadence = TrackingCadence()
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
                 self.report("Allow camera access to track hands.")
                 return
@@ -115,9 +116,9 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         let t = CACurrentMediaTime()
-        guard session?.outputs.first === output, t - last >= 1.0/70.0,
-              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        last = t
+        guard session?.outputs.first === output, cadence.shouldProcess(at:t,preview:previewEnabled),
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+              delivery.wait(timeout:.now()) == .success else { return }
         autoreleasepool {
             let aspect = Double(CVPixelBufferGetWidth(buffer)) / Double(CVPixelBufferGetHeight(buffer))
             let handler = VNImageRequestHandler(cvPixelBuffer:buffer, orientation:.up, options:[:])
@@ -139,9 +140,15 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                     }
                     return hand
                 }
+                cadence.detected(!hands.isEmpty,at:t)
                 let frame = HandFrame(hands:hands, aspect:aspect, time:t, generation:generation, preview:preview(buffer))
-                DispatchQueue.main.async { [weak self] in self?.onFrame?(frame) }
+                // Never queue a backlog of stale inputs or preview images.
+                DispatchQueue.main.async { [weak self, delivery] in
+                    delivery.signal()
+                    self?.onFrame?(frame)
+                }
             } catch {
+                delivery.signal()
                 failures += 1
                 if failures == 20 { report("Hand detection stopped. Please retry.") }
             }
