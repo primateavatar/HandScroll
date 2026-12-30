@@ -59,6 +59,21 @@ function region(a,b,origin){
   const w=limit(Math.abs(b.x-a.x)*1.56),h=limit(Math.abs(b.y-a.y)*1.9)
   return {x:limit(cx-w/2,0,1-w),y:limit(cy-h/2,0,1-h),w,h}
 }
+// Reduce local inference work during a sustained absence, not during active use.
+export class TrackingCadence {
+  last=-Infinity
+  emptySince=null
+  shouldProcess(t){
+    if(this.emptySince!==null&&t-this.emptySince>=1250&&t-this.last<78)return false
+    this.last=t
+    return true
+  }
+  detected(present,t){
+    if(present)this.emptySince=null
+    else this.emptySince??=t
+  }
+}
+
 export class Controller {
   constructor(emit) {
     this.emit=emit
@@ -69,20 +84,30 @@ export class Controller {
     if(this.drag)this.emit('up')
     if(this.shot)this.emit('cancel')
     Object.assign(this,{cursor:null,prior:null,tap:null,drag:false,block:false,shot:null,zoom:null,hold:null,
-      pan:null,scroll:null,velocity:0,last:-Infinity,seen:-Infinity,lastClick:null,stopUntil:0,latched:null})
+      pan:null,scroll:null,velocity:0,last:-Infinity,seen:-Infinity,lastClick:null,stopUntil:0,latched:this.latched==='minimise'?this.latched:null,lowered:null})
   }
   resetAction(){
     if(this.drag)this.emit('up')
     this.drag=false;this.tap=null;this.scroll=null;this.velocity=0;this.pan=null;this.hold=null
   }
-  once(name,t,delay){
+  once(name,t,delay,hand){
     if(this.latched===name)return 'Relax your hand'
-    if(this.hold?.name!==name)this.hold={name,since:t}
-    if(t-this.hold.since>=delay){
+    const minimise=name==='minimise',prev=this.hold
+    if(prev?.name!==name||minimise&&(prev.side!==hand.side||t-prev.last>135||
+       dist(hand.palm,prev.palm,1)>.135)){
+      this.hold={name,since:t,last:t,side:hand?.side,palm:hand?.palm,frames:1,observed:0}
+      if(minimise)this.emit('minimiseBegin')
+    }else{
+      prev.frames++
+      prev.observed+=Math.min(68,t-prev.last)
+      prev.last=t
+    }
+    const elapsed=minimise?this.hold.observed:t-this.hold.since
+    if(elapsed+1e-6>=delay&&(!minimise||this.hold.frames>=4)){
       this.latched=name;this.emit(name);this.stopUntil=t+400
       return name==='minimise'?'Window gesture':name==='voice'?'Skydive':'Right click'
     }
-    return (name==='minimise'?'Minimise':name==='voice'?'Skydive':'Right click')+'  '+Math.round(100*(t-this.hold.since)/delay)+'%'
+    return (name==='minimise'?'Minimise':name==='voice'?'Skydive':'Right click')+'  '+Math.round(100*elapsed/delay)+'%'
   }
   finish(command){
     const rect=this.shot?.rect
@@ -198,8 +223,8 @@ export class Controller {
       }
     }
     if(!h){
-      this.hold=null;this.pan=null;this.velocity=0;this.scroll=null
-      if(t-this.seen>135){this.resetAction();this.cursor=null;this.prior=null;this.latched=null}
+      this.hold=null;this.lowered=null;this.pan=null;this.velocity=0;this.scroll=null
+      if(t-this.seen>135){this.resetAction();this.cursor=null;this.prior=null;if(this.latched!=='minimise')this.latched=null}
       return hint||'Show your hand'
     }
     if(this.prior&&dist(h.palm,this.prior,cam)>.35){
@@ -207,7 +232,12 @@ export class Controller {
     }
     this.prior=h.palm;this.seen=t
     const pose=h.menu?'right':h.bird&&opt.minimise?'minimise':h.shaka&&opt.voice?'voice':null
-    if(!pose){this.hold=null;if(!h.pinch&&!h.spread)this.latched=null}
+    if(this.latched==='minimise'){
+      if(h.bird)this.lowered=null
+      else if(this.lowered==null)this.lowered=t
+      else if(t-this.lowered>=400){this.latched=null;this.lowered=null}
+    }
+    if(!pose){this.hold=null;if(this.latched!=='minimise'&&!h.pinch&&!h.spread)this.latched=null}
     if(pose==='right'){
       if(annotating&&draw.focus&&this.hold?.name!=='right'&&this.latched!=='right')this.emit('move',draw.focus)
       this.pan=null
@@ -237,7 +267,7 @@ export class Controller {
     }
     if(pose){
       this.velocity=0;this.scroll=null;this.pan=null
-      return this.once(pose,t,480)
+      return this.once(pose,t,pose==='minimise'?200:480,h)
     }
     if(h.peace){
       this.pan=null;this.velocity=0

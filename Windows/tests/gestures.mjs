@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Controller,readHand,choose,goodFit,defaultFit,project} from '../app/gestures.mjs'
+import {Controller,readHand,choose,goodFit,defaultFit,project,TrackingCadence} from '../app/gestures.mjs'
 const pose=(x=.5,y=.5,action='aim')=>({palm:{x,y},grip:{x,y:y-.12},scale:.18,reach:true,side:'left',gap:action==='pinch'||action==='menu' ? .2 : .85,[action]:true})
 function rig(){
   let events=[]
   const c=new Controller((type,data)=>events.push({type,data}))
-  return {c,events,run:(t,...hands)=>c.frame(hands,t,1),names:()=>events.map(e=>e.type).filter(s=>s!=='move')}
+  return {c,events,run:(t,...hands)=>c.frame(hands,t,1),names:()=>events.map(e=>e.type).filter(s=>s!=='move'&&s!=='minimiseBegin')}
 }
 test('four skewed corners reach the entire display',()=>{
   const fit=defaultFit()
@@ -419,4 +419,46 @@ test('Fast and uneven circles close in both directions. Arcs and angular marks s
       return {x:100*x/s,y:(shape==='thin'?45:95)*y/s}
     })),shape)
   }
+})
+test('minimise takes 200 ms of real observations, once per hold',()=>{
+  const {run,names,events}=rig()
+  const h=pose(.5,.5,'bird')
+  for(let t=0;t<200;t+=40)run(t,h)
+  assert.deepEqual(names(),[])
+  assert.deepEqual(events.map(e=>e.type),['minimiseBegin'])
+  run(200,h)
+  assert.deepEqual(names(),['minimise'])
+  for(let t=250;t<1300;t+=50)run(t,h)
+  run(1400);run(1650)
+  for(let t=1700;t<2100;t+=40)run(t,h)
+  assert.deepEqual(names(),['minimise'])
+  for(let t=2100;t<=2600;t+=40)run(t,pose())
+  for(let t=2700;t<=2900;t+=40)run(t,h)
+  assert.deepEqual(names(),['minimise','minimise'])
+})
+test('minimise rejects gaps, hand changes and brief flashes, Skydive stays deliberate',()=>{
+  const {run,c,names}=rig()
+  const h=pose(.5,.5,'bird')
+  run(0,h);run(200,h);run(250,h);run(310,h);run(370,{...h,side:'right'});run(430,h)
+  assert.deepEqual(names(),[])
+  c.settings.voice=true
+  for(let t=500;t<980;t+=40)run(t,pose(.5,.5,'shaka'))
+  assert.deepEqual(names(),[])
+  run(980,pose(.5,.5,'shaka'))
+  assert.deepEqual(names(),['voice'])
+})
+test('idle probes drop to 10 Hz at 30 fps and the first hand restores full rate',()=>{
+  const cadence=new TrackingCadence()
+  let count=0
+  for(let i=0;i<120;i++){
+    const t=i*1000/30
+    if(cadence.shouldProcess(t)){
+      cadence.detected(false,t)
+      if(i>=60)count++
+    }
+  }
+  assert.equal(count,20)
+  assert(cadence.shouldProcess(4200))
+  cadence.detected(true,4200)
+  assert(cadence.shouldProcess(4230))
 })

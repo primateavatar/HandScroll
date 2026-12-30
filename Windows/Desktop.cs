@@ -47,6 +47,8 @@ namespace HandRiot {
         bool held;
         readonly Frame outline=new Frame();
         Rectangle selected;
+        IntPtr minimiseTarget;
+        readonly System.Diagnostics.Stopwatch minimiseTimer=new System.Diagnostics.Stopwatch();
         readonly Form host;
         InkWindow ink;
         bool inkMouse;
@@ -57,7 +59,7 @@ namespace HandRiot {
             Release(); selected=Rectangle.Empty; outline.Hide();
         }
         public void Reset(){
-            EndSelection();inkMouse=false;
+            EndSelection();inkMouse=false;minimiseTarget=IntPtr.Zero;
             ink?.Dispose();ink=null;
         }
         public void StartInk(){
@@ -130,8 +132,15 @@ namespace HandRiot {
                 case "up": Release(); break;
                 case "right": Release(); Send(Mouse(8),Mouse(16)); break;
                 case "wheel": Send(Mouse(0x800,Math.Max(-720,Math.Min(720,c.delta)))); break;
+                case "minimiseBegin":
+                    minimiseTarget=front;
+                    minimiseTimer.Restart();
+                    break;
                 case "minimise":
-                    if(front!=IntPtr.Zero&&front!=host.Handle&&front!=GetShellWindow())ShowWindowAsync(front,6);
+                    var original=minimiseTarget;
+                    minimiseTarget=IntPtr.Zero;
+                    if(front==original&&front!=IntPtr.Zero&&front!=host.Handle&&front!=GetShellWindow()&&
+                        minimiseTimer.ElapsedMilliseconds<900)ShowWindowAsync(front,6);
                     break;
                 case "next": Chord(0x11,0x5B,0x27);break;
                 case "previous": Chord(0x11,0x5B,0x25);break;
