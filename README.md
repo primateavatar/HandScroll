@@ -28,11 +28,11 @@ This beta installer is unsigned. Windows may flag or block it. Keep security pro
 
 [Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.9.4-macOS.dmg` is `04cdf17c285bf257844cf8cd4e17b537fe9bc814cf780ec44a2ed6a1facd36dc`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.10.0-macOS.dmg` is `b658149d55528fc3507c907a86675b1e516a562c69b719c38e611ed999d1d659`.
 
 Fingermouse was previously called HandRiot and HandScroll. Quit the old app. If it’s named HandScroll in Applications, rename it Fingermouse there first. Open the DMG and drag Fingermouse into Applications. Choose Replace when prompted, then open Fingermouse from Applications. The signing identity and calibration stay the same. Earlier screenshots remain in `Pictures/HandScroll`.
 
-Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one installed copy in Applications. Close earlier HandScroll builds before launching. Allow Camera and Accessibility, select your hand and follow the calibration guide. Later launches use your saved fit automatically.
+Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one installed copy in Applications. Close earlier HandScroll builds before launching. Allow Camera and Accessibility. Choose your hand and select **Start practice**. Aim and click in the sample window, calibrate your reach, then try each enabled gesture. Select **Start using Fingermouse** to control your Mac. Later launches remember your setup. Replay via Settings → ? → Gesture walkthrough.
 
 | Gesture | Action |
 | --- | --- |

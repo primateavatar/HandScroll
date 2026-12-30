@@ -113,9 +113,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let mode = model.surface
         if presentation != mode {
             presentation = mode
-            panel.hasShadow = mode == .settings || mode == .prompt
+            panel.hasShadow = mode == .settings || mode == .prompt || mode == .lessons
             panel.level = mode == .guide ? .statusBar : .floating
-            if mode == .guide {
+            if mode == .lessons {
+                let host = NSHostingView(rootView:LessonView(model:model))
+                host.sizingOptions = []
+                panel.contentView = host
+            } else if mode == .guide {
                 let host = NSHostingView(rootView:ReachGuide(model:model))
                 host.sizingOptions = []
                 panel.contentView = host
@@ -139,6 +143,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.inkTools = .zero
         if mode == .guide {
             frame = screen.frame
+        } else if mode == .lessons {
+            let scale = min(1,bounds.width/720,bounds.height/510)
+            frame = NSRect(x:bounds.midX-360*scale,y:bounds.midY-255*scale,width:720*scale,height:510*scale).integral
         } else {
             let width = mode == .settings ? 418.0 : (mode == .prompt ? LaunchCard.width : InkTool.width)
             let height = mode != .hud ? min(bounds.height,ceil(content.fittingSize.height)) :

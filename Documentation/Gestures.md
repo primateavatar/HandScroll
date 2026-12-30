@@ -1,8 +1,10 @@
-# Fingermouse 2.9.4
+# Fingermouse 2.10.0
 
-Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
+On Mac, allow Camera and Accessibility when asked. Choose your control hand and select **Start practice**. If you already have a calibration, you can instead choose **Use saved setup**.
 
-On first use, follow the single action shown. Choose your hand and click **Calibrate** when prompted. Finishing the guide starts the mouse.
+Make an L, move your fist, then pinch and release to click. Select **Calibrate my hand** to fit the box, trace two laps and aim at nine dots. Back in practice, perform each gesture to earn its check. Minimise shrinks the sample window, Skydive stays off and the screenshot exercise saves no file. To practise with one hand only, turn off **Two-hand screenshot** in Settings and choose Left or Right.
+
+Select **Start using Fingermouse** to go live. You can quit and resume at the unfinished step. After completion you go straight to the small controls on later launches. To start over, open Settings → ? → Gesture walkthrough.
 
 Extend your thumb and index in an L. Steer with the centre of your fist. Pinch thumb to index and release to click. Make a peace sign and move up or down to scroll.
 
