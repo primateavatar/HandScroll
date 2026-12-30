@@ -18,7 +18,7 @@ Use **Ctrl + Alt + P** to pause or resume, or use the small hand panel. Settings
 | Raise the other three fingers while pinched | Right-click |
 | Move a peace sign vertically | Scroll, flick and relax for momentum |
 | Sweep an open hand | Switch existing virtual desktops |
-| Raise the middle finger for half a second | Minimise the foreground window |
+| Raise only the middle finger for 0.2 seconds | Minimise the foreground window |
 | Touch both pinches, pull to opposite corners, open both | Save a free rectangle to the Windows Screenshots folder |
 | In Both mode, pinch far apart and vary the distance | Zoom in apps supporting Ctrl + plus or minus |
 | Extend thumb and little finger | Send Ctrl + Alt + S if enabled. Assign that shortcut in Skydive first. |

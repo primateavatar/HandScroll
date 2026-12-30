@@ -103,7 +103,7 @@ private struct Guide: View {
             row("arrow.up.and.down","Scroll","Move a peace sign up or down. Flick to glide.")
             row("stop.circle","Stop glide","Return to the L or show an open palm")
             row("rectangle.on.rectangle","Desktops","Swipe an open palm sideways")
-            if minimize { row("minus.circle","Minimise","Raise just your middle finger for 0.5s") }
+            if minimize { row("minus.circle","Minimise","Raise just your middle finger for \(MinimizeHold.durationLabel)") }
             if dual { row("plus.magnifyingglass","Zoom","Start apart, pinch and spread or close") }
             if shots { row("viewfinder","Screenshot","Touch pinches, frame opposite corners, release both") }
             if voice { row("waveform","Skydive","Surfer sign for 0.5s to start or stop voice") }
@@ -207,6 +207,13 @@ struct Panel: View {
                 Spacer()
                 Menu {
                     Button("Open Screenshots Folder") { model.openShots() }
+                    Button("Energy use…") {
+                        let alert = NSAlert()
+                        alert.messageText = "Fingermouse energy use"
+                        alert.informativeText = model.power.summary
+                        alert.addButton(withTitle:"Done")
+                        alert.runModal()
+                    }
                     Button("Send feedback…") { SupportPage.feedback.open() }
                     Button("Check for updates…") { AppUpdates.shared.check() }
                     Toggle("Automatic updates",isOn:Binding(get:{ !manualUpdates }, set:{ value in
@@ -351,7 +358,7 @@ struct Panel: View {
             }
             Toggle("Surfer sign to start or stop Skydive voice",isOn:$model.options.voice)
                 .help("Hold your thumb and little finger out for half a second. Either side of your hand can face the camera.")
-            Toggle("Middle finger to minimise window   ·   0.5s",isOn:$model.options.minimizeEnabled)
+            Toggle("Middle finger to minimise window   ·   \(MinimizeHold.durationLabel)",isOn:$model.options.minimizeEnabled)
                 .help("Raise only your middle finger. Lower it before the countdown ends to cancel.")
             Text(model.options.screenshotsEnabled ? "Touch pinches, then pull to opposite corners. Release both to save in \(RegionCapture.label(RegionCapture.folder))." : "Choose Both to zoom with two pinches or hold both palms open to lock and unlock.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)

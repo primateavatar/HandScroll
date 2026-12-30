@@ -770,20 +770,30 @@ thumbNearTip[.thumb] = Point(0.795,0.65)
 expect(Hand.read(thumbNearTip)?.middleRaised == false,"Touching the middle fingertip is never the raised sign")
 let longBird = united(series(raisedRight,220))
 expect(actions(longBird) == [.minimize] && events(longBird).isEmpty,"Long hold minimises one window only, without mouse events")
-expect(longBird[0].beganMinimize && abs(longBird[6].progress - 0.5) < 0.001 &&
-       longBird.firstIndex(where:{ $0.gesture?.action == .minimize }) == 12,"Countdown reaches fire at 0.48 seconds")
-expect(actions(united(series(raisedRight,11)+rest)).isEmpty,"Lowering before the hold ends cancels")
-expect(actions(united(series(raisedRight,9)+[[],[],[]]+series(raisedRight,9))).isEmpty,"A missing hand interrupts the countdown")
+expect(longBird[0].beganMinimize && abs(longBird[4].progress - 0.8) < 0.001 &&
+       longBird.firstIndex(where:{ $0.gesture?.action == .minimize }) == 5,"Minimise fires at 200 ms at 25 fps")
+for fps in [15, 24, 30, 60] {
+    var input = Interaction()
+    let frames = (0...fps).map { input.step([raisedLeft],time:Double($0)/Double(fps),aspect:1.6,tracking:pref) }
+    let first = frames.firstIndex { $0.gesture?.action == .minimize }
+    expect(first == Int(ceil(0.2*Double(fps))) && actions(frames) == [.minimize] && events(frames).isEmpty,
+           "Minimise once at the first frame at or after 200 ms at \(fps) fps")
+}
+var sparseSign = Interaction()
+expect(actions([0.0, 0.1, 0.2].map { sparseSign.step([raisedRight],time:$0,aspect:1.6) }).isEmpty,
+       "Three widely spaced sightings cannot trigger a minimise")
+expect(actions(united(series(raisedRight,5)+rest)).isEmpty,"Lowering at 160 ms cancels")
+expect(actions(united(series(raisedRight,5)+[[],[],[]]+series(raisedRight,5))).isEmpty,"A missing hand interrupts the countdown")
 expect(actions(united(bird+noHand+bird)) == [.minimize],"Brief loss cannot minimise a second window")
 expect(actions(united(bird+rest+bird)) == [.minimize,.minimize],"Lowering and raising again minimises once more")
 expect(actions(united(bird,Tracking(side:.left))).isEmpty,"Unselected hand cannot minimise")
 expect(actions(united(series(raisedLeft,30),pref)) == [.minimize],"Left-hand selection can minimise")
 expect(actions(united(bird.map { $0+[idleRight] },dual)) == [.minimize],"Visible idle hand in Both does not block minimise")
 expect(actions(united(Array(repeating:[raisedLeft,raisedRight],count:40),dual)).isEmpty,"Two simultaneous signs are ambiguous")
-expect(actions(united(series(raisedRight,9)+series(raisedLeft,9))).isEmpty,"Cannot hand off an unfinished countdown")
+expect(actions(united(series(raisedRight,5)+series(raisedLeft,5))).isEmpty,"Cannot hand off an unfinished countdown")
 var farSign = raisedRight
 farSign.palm.x += 0.26
-expect(actions(united(series(raisedRight,10)+series(farSign,10))).isEmpty,"A fast hand jump resets the hold")
+expect(actions(united(series(raisedRight,5)+series(farSign,5))).isEmpty,"A fast hand jump resets the hold")
 var drifting = raisedRight
 let naturalMotion = (0..<36).map { n -> [Hand] in
     drifting.palm.x = raisedRight.palm.x + sin(Double(n))*0.012
@@ -810,7 +820,7 @@ legacySettings.minimizeEnabled = false
 let birdOff = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(legacySettings))
 expect(!birdOff.minimizeEnabled && actions(united(bird,Tracking(),birdOff)).isEmpty,"Minimise toggle persists and disables action")
 var interrupted = Interaction()
-for n in 0..<9 { _ = interrupted.step([raisedRight],time:Double(n)*0.04,aspect:1.6) }
+for n in 0..<5 { _ = interrupted.step([raisedRight],time:Double(n)*0.04,aspect:1.6) }
 expect(interrupted.step([raisedRight],time:1.1,aspect:1.6).beganMinimize,"Stale camera frames restart the full hold")
 interrupted.cancel()
 expect(interrupted.step([raisedRight],time:1.2,aspect:1.6).beganMinimize,"Input reset drops all partial progress")
@@ -825,7 +835,7 @@ var windows = WindowMinimizer(focused:{ reads += 1; return focusID },minimize:{ 
     if allowedWindow { minimized.append(id) }
     return allowedWindow
 })
-let begin = longBird[0], partial = longBird[10], commit = longBird[12]
+let begin = longBird[0], partial = longBird[4], commit = longBird[5]
 _ = windows.update(begin,pending:true,live:false)
 expect(windows.update(commit,pending:false,live:false) == "Minimise detected" && reads == 0 && minimized.isEmpty,
        "Practice reports the sign without even querying real windows")
@@ -919,8 +929,10 @@ let rotatedSign = raisedJoints.mapValues { p -> Point in
     return Point(0.8 + 0.53*x - 0.848*y,0.29 + 0.848*x + 0.53*y)
 }
 expect(Hand.read(rotatedSign)?.middleRaised == true,"A 58-degree wrist tilt is valid")
-expect(actions(united(series(raisedRight,7)+[[]]+series(raisedRight,8))) == [.minimize],"Brief loss pauses the minimise countdown")
-expect(actions(united(series(raisedRight,10)+[[],[],[]])).isEmpty,"A missing pose cannot finish minimising")
+let brokenSign = united(series(raisedRight,5)+[[]]+series(raisedRight,4))
+expect(brokenSign.firstIndex { $0.gesture?.action == .minimize } == 7 && actions(brokenSign) == [.minimize],
+       "Brief loss pauses progress, and reacquiring alone cannot finish the hold")
+expect(actions(united(series(raisedRight,5)+[[],[],[]])).isEmpty,"A missing pose cannot finish minimising")
 let shortSweep = (0...7).map { [pose(0.52+Double($0)*0.028,0.5+Double($0)*0.009)] }
 var patchySweep = shortSweep; patchySweep[4] = []
 expect(actions(united(series(pose(0.52),20)+shortSweep)) == [.space(-1)],"A paused palm can start a short sweep")
@@ -1769,6 +1781,29 @@ for fps in [15, 24, 30, 60] {
       expect(events == expected,"Draw \(kind) at \(fps) fps in direction \(mirrored)")
     }
   }
+}
+
+do {
+    var cadence = TrackingCadence(), idleCount=0
+    for i in 0..<120 {
+        let t=Double(i)/30
+        if cadence.shouldProcess(at:t,preview:false) {
+            if i>=60 { idleCount+=1 }
+            cadence.detected(false,at:t)
+        }
+    }
+    expect((19...21).contains(idleCount),"Idle probes at 10 Hz on a 30 fps camera")
+    expect(cadence.shouldProcess(at:4.2,preview:false),"Idle probe")
+    expect(cadence.shouldProcess(at:4.23,preview:true),"Calibration runs at full rate")
+    cadence.detected(true,at:4.23)
+    expect(cadence.shouldProcess(at:4.26,preview:false),"First hand restores full speed")
+    var meter=TrackingPower()
+    for i in 0...40 {
+        meter.record(.init(time:Double(i),cpu:Double(i)/20,nanojoules:UInt64(i)*250_000_000,frames:i*10))
+    }
+    expect(meter.average?.seconds==30 && meter.average?.cpuPercent==5 && meter.average?.watts==0.25 && meter.average?.rate==10,"Process energy and rolling CPU")
+    meter.record(.init(time:50,cpu:3,nanojoules:0,frames:500))
+    expect(meter.average==nil,"Discard stale measurements after sleep")
 }
 
 print("\(passed) checks passed. No system input posted.")

@@ -22,13 +22,13 @@ Select **Draw** in the bottom-right panel. Paint freehand or choose an arrow, ci
 
 The Windows version uses MediaPipe, WebView2 and native Windows input. Install the .exe, choose your hand and map four comfortable corners to your primary display. Pause with Ctrl + Alt + P or use the system tray. Swipe an open hand to switch virtual desktops. Create another desktop with Win + Ctrl + D first. To use Skydive, first configure Ctrl + Alt + S in Skydive and enable the shortcut in Fingermouse.
 
-This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.9.2-Windows-x64.exe` is `1d95ee86ed348c2d1d996aa13a385744af50e031261a30ffad644cec6904e3a0`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52237508942)
+This beta installer is unsigned. Windows may flag or block it. Keep security protections enabled. The SHA-256 for `Fingermouse-2.9.3-Windows-x64.exe` is `78918c355ff225054a0fc4f79dff166ca3337592ee1b2d17380b6b7e6e85fcfa`. [Windows verification run](https://github.com/primateavatar/HandScroll/actions/runs/52792362025)
 
 ## macOS 14 and later
 
 [Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.9.2-macOS.dmg` is `01ba0a77dd93c5345c223f3781b0c5ef1fb86dea46294b5ef83a103723e6a8e1`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.9.3-macOS.dmg` is `8cf7f00bd8f41be4bd1c3784c6a2252b7bbee566f020c6c65e5711c9e6507191`.
 
 Fingermouse was previously called HandRiot and HandScroll. Quit the old app. If it’s named HandScroll in Applications, rename it Fingermouse there first. Open the DMG and drag Fingermouse into Applications. Choose Replace when prompted, then open Fingermouse from Applications. The signing identity and calibration stay the same. Earlier screenshots remain in `Pictures/HandScroll`.
 
@@ -45,13 +45,13 @@ Use macOS 14 or later, a camera and an Apple silicon or Intel Mac. Keep one inst
 | Aim, then tap thumb and middle finger together briefly without moving | Right-click |
 | Move a peace sign vertically | Scroll the window under the pointer. Flick to glide, then return to an L to stop |
 | Sweep an open palm left or right | Switch desktops |
-| Raise only the middle finger for about half a second | Minimise the focused window |
+| Raise only the middle finger for 0.2 seconds | Minimise the focused window |
 | Pinch thumb to index on each hand, touch the two pinches together, pull apart and release both | Save a rectangle to your Mac’s screenshot folder |
 | Extend thumb and little finger for half a second, palm facing either way | Invoke Skydive or stop voice. Lower your hand between signs. |
 
 For tiny buttons, slow down nearby. A blue ring means you can pinch to hold the target. Screenshots are optional and need macOS Screen Recording permission. The app requests only the selected rectangle on release. It saves PNG files locally without audio. The frame starts near the meeting point of your fingers. Pull to opposite corners. Horizontal movement sets the width and vertical movement sets the height. Move both hands together to position the frame. Open both pinches when the frame turns mint. A thumbnail shows where the PNG was saved. Right-click the Dock icon and choose **Open Screenshots Folder**. To cancel, lower a hand out of view before releasing.
 
-Click the minus on the preview to fold it away. Click the hand on the upper slider to bring it back. The gear opens Settings and pauses desktop input. Practice is a safe place to test gestures. Use the pause button to stop the camera.
+Click the minus on the preview to fold it away. Click the hand on the upper slider to bring it back. The gear opens Settings and pauses desktop input. Practice is a safe place to test gestures. Use the pause button to stop the camera. Choose **Settings → ? → Energy use** to see the last 30 seconds of local CPU and power estimates. The camera and system services can draw additional power.
 
 ## Build locally on macOS
 
@@ -62,7 +62,7 @@ zsh test.command
 zsh build.command
 ```
 
-The build script runs the tests, generates the Dock icon and builds a native app in Build. Pass a new absolute destination directory to build without launching. Set UNIVERSAL=1 to include arm64 and x86_64. Tests replay synthetic observations and capture mouse events in memory. They do not touch the camera or manipulate your desktop.
+The build script runs the tests, generates the Dock icon and builds a native app in Build. Pass a new absolute destination directory to build without launching. Set UNIVERSAL=1 to include arm64 and x86_64. Tests replay synthetic observations, capture mouse events in memory and check the signed update flow offline. They do not touch the camera or manipulate your desktop.
 
 Local builds use ad hoc signing by default. macOS can ask for fresh access when the code changes. The build checks signing requirements before replacing an installed copy. [Release notes for maintainers](Documentation/Distribution.md) describe stable signing and notarisation.
 

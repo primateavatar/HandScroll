@@ -26,6 +26,13 @@ struct AppRelease {
         SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
     }
     func matches(_ data:Data) -> Bool { data.count == size && Self.hash(data) == digest }
+    static func accepts(_ response:URLResponse, url:URL?, limit:Int, package:Bool) -> Bool {
+        guard let http=response as? HTTPURLResponse, let url, url.scheme=="https",
+              url.host=="fingermouse.app", http.url==url, http.statusCode==200,
+              http.mimeType==(package ? "application/octet-stream" : "text/plain") else { return false }
+        return http.expectedContentLength == NSURLSessionTransferSizeUnknown ||
+            (http.expectedContentLength > 0 && http.expectedContentLength <= limit)
+    }
     func newer(than old:String) -> Bool {
         old.split(separator:".").compactMap { Int($0) }.lexicographicallyPrecedes(
             version.split(separator:".").compactMap { Int($0) })
@@ -49,10 +56,14 @@ struct StagedUpdate {
         guard task.terminationStatus == 0 else { throw AppRelease.Failure.invalid }
     }
     static func verify(_ url:URL, version:String) throws {
-        let info = try Data(contentsOf:url.appendingPathComponent("Contents/Info.plist"))
+        let contents = url.appendingPathComponent("Contents")
+        let metadata = contents.appendingPathComponent("Info.plist")
+        for path in [url,contents,metadata,contents.appendingPathComponent("MacOS"),contents.appendingPathComponent("MacOS/HandScroll")] {
+            guard (try path.resourceValues(forKeys:[.isSymbolicLinkKey])).isSymbolicLink == false else { throw AppRelease.Failure.invalid }
+        }
+        let info = try Data(contentsOf:metadata)
         let meta = try PropertyListSerialization.propertyList(from:info,format:nil) as? [String:Any]
-        guard (try url.resourceValues(forKeys:[.isSymbolicLinkKey])).isSymbolicLink != true,
-              meta?["CFBundleIdentifier"] as? String == "ai.rexmachina.HandScroll",
+        guard meta?["CFBundleIdentifier"] as? String == "ai.rexmachina.HandScroll",
               meta?["CFBundleShortVersionString"] as? String == version,
               meta?["CFBundleExecutable"] as? String == "HandScroll" else { throw AppRelease.Failure.invalid }
         let req = "anchor apple generic and identifier \"ai.rexmachina.HandScroll\" and certificate leaf[subject.OU] = \"DMW9L98R5K\" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
@@ -158,13 +169,17 @@ final class AppUpdates {
     private nonisolated static func get(_ suffix:String,limit:Int,build:String?=nil) async throws -> Data {
         let config=URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies=false
+        config.httpCookieStorage=nil
+        config.urlCredentialStorage=nil
+        config.urlCache=nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForResource=60
         let session=URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
         defer { session.invalidateAndCancel() }
         var req=URLRequest(url:URL(string:"https://fingermouse.app/api/account?updates=mac"+suffix)!)
         req.setValue(build,forHTTPHeaderField:"X-Fingermouse-Build")
         let (stream,response)=try await session.bytes(for:req)
-        guard (response as? HTTPURLResponse)?.statusCode==200,response.expectedContentLength <= limit else {
+        guard AppRelease.accepts(response,url:req.url,limit:limit,package:build != nil) else {
             throw AppRelease.Failure.invalid
         }
         var data=Data();data.reserveCapacity(limit)

@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.9.2</string>
+	<string>2.9.3</string>
 	<key>CFBundleVersion</key>
-	<string>36</string>
+	<string>38</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSMultipleInstancesProhibited</key>
@@ -29,7 +29,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Fingermouse uses your camera to point, click, drag and scroll with hand gestures. It processes frames locally and never saves or sends them.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Fingermouse saves the rectangle you select as a PNG in Pictures/HandScroll when you release both pinches.</string>
+	<string>Fingermouse saves the rectangle you select as a PNG in your Mac’s screenshot folder when you release both pinches.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

@@ -1,10 +1,11 @@
-import {Controller,readHand,choose,goodFit,project} from './gestures.mjs'
+import {Controller,readHand,choose,goodFit,project,TrackingCadence} from './gestures.mjs'
 import {DrawSession,thickness} from './ink.mjs'
 const $=s=>document.querySelector(s), video=$('video'), canvas=$('canvas'), ctx=canvas.getContext('2d')
 const bridge=window.chrome.webview
 function send(type,data={}) {bridge.postMessage({type,...(typeof data==='number'?{delta:data}:data)})}
 const c=new Controller(send), o=c.settings, controls=['speed','scroll','shots','swipe','minimise','voice']
 const testing=location.search==='?smoke'
+let cadence=new TrackingCadence()
 let settings={},fits={},active='idle',session=0,model,stream,cal,toast=0,shortcut=false
 const inks=['#ceff39','#ff4388','#2beaff','#ffffff']
 const swatches=[...document.querySelectorAll('[data-color]')]
@@ -175,8 +176,10 @@ function processFrame(id){
     try{
       if(active!=='paused'){
         const t=performance.now(),ratio=video.videoWidth/video.videoHeight
+        if(active==='live'&&!cadence.shouldProcess(t))return processFrame(id)
         const result=model.detectForVideo(video,t)
         const hands=result.landmarks.map((v,i)=>readHand(v,result.handedness[i][0].categoryName,ratio)).filter(Boolean)
+        if(active==='live')cadence.detected(hands.length>0,t)
         const selected=choose(hands,o.hand,c.prior)
         paint(hands,selected)
         if(active==='live'){
@@ -203,7 +206,7 @@ function pause(text){
 function start(){
   if(!stream||!goodFit(fits[o.hand]))return
   stream.getVideoTracks().forEach(t=>t.enabled=true)
-  c.clear();active='starting';send('start')
+  cadence=new TrackingCadence();c.clear();active='starting';send('start')
 }
 function stop(message=''){
   leaveInk()

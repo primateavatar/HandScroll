@@ -11,6 +11,16 @@ enum SupportPage { case updates; func open(){ fatalError("Unexpected network fal
                     sample.replacingOccurrences(of:"2.9.0",with:"2.9.1"),"",String(repeating:"a",count:513)] {
             precondition((try? AppRelease(Data(bad.utf8))) == nil)
         }
+        let feed = URL(string:"https://fingermouse.app/api/account?updates=mac")!
+        func accepted(_ type:String, status:Int=200, length:String?="4", package:Bool=false, url:URL?=nil) -> Bool {
+            var headers=["Content-Type":type]
+            headers["Content-Length"]=length
+            let response=HTTPURLResponse(url:url ?? feed,statusCode:status,httpVersion:nil,headerFields:headers)!
+            return AppRelease.accepts(response,url:feed,limit:512,package:package)
+        }
+        precondition(accepted("text/plain; charset=us-ascii") && accepted("application/octet-stream",length:nil,package:true))
+        precondition(!accepted("text/html") && !accepted("text/plain",package:true) && !accepted("text/plain",status:302))
+        precondition(!accepted("text/plain",length:"513") && !accepted("text/plain",url:URL(string:"https://example.org/")))
         let fm=FileManager.default,root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at:root,withIntermediateDirectories:false)
         defer {try? fm.removeItem(at:root)}
@@ -23,6 +33,12 @@ enum SupportPage { case updates; func open(){ fatalError("Unexpected network fal
         try StagedUpdate.swap(a,b)
         precondition(fm.fileExists(atPath:b.appendingPathComponent("original").path))
         precondition((try? StagedUpdate.verify(b,version:"2.9.0")) == nil)
-        print("PASS signed release, tamper rejection, version ordering, failed and successful atomic swap")
+        let alias=root.appendingPathComponent("alias.app")
+        try fm.createSymbolicLink(at:alias,withDestinationURL:b)
+        do {
+            try StagedUpdate.verify(alias,version:"2.9.0")
+            preconditionFailure("Unexpected link accepted")
+        } catch AppRelease.Failure.invalid { /* Refused before reading app metadata. */ }
+        print("PASS signed release, response limits, version ordering, path checks and atomic install")
     }
 }

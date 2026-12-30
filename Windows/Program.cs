@@ -109,10 +109,19 @@ namespace HandRiot {
                 web.Settings.AreHostObjectsAllowed=false;web.Settings.IsStatusBarEnabled=false;
                 web.SetVirtualHostNameToFolderMapping("app.handriot.example",Path.Combine(AppContext.BaseDirectory,"app"),CoreWebView2HostResourceAccessKind.DenyCors);
                 web.NavigationStarting+=(s,e)=>{e.Cancel=e.Uri!=url;Disarm();allowCamera=false;};
+                web.Settings.IsPasswordAutosaveEnabled=false;
+                web.Settings.IsGeneralAutofillEnabled=false;
+                web.FrameNavigationStarting+=(s,e)=>e.Cancel=true;
+                web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+                web.WebResourceRequested+=(s,e)=>{
+                    if(Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out var uri)&&
+                       (uri.Scheme=="https"||uri.Scheme=="http")&&uri.GetLeftPart(UriPartial.Authority)+"/"!=OriginUrl)
+                        e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
+                };
                 web.NewWindowRequested+=(s,e)=>e.Handled=true;
                 web.DownloadStarting+=(s,e)=>e.Cancel=true;
                 web.PermissionRequested+=(s,e)=>{
-                    bool ok=!smoke&&allowCamera&&e.Uri.StartsWith(OriginUrl,StringComparison.Ordinal)&&e.PermissionKind==CoreWebView2PermissionKind.Camera;
+                    bool ok=!smoke&&allowCamera&&(e.Uri==url||e.Uri==OriginUrl||e.Uri==OriginUrl.TrimEnd('/'))&&e.PermissionKind==CoreWebView2PermissionKind.Camera;
                     e.SavesInProfile=false;
                     e.State=ok?CoreWebView2PermissionState.Allow:CoreWebView2PermissionState.Deny;
                 };

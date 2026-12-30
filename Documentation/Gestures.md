@@ -1,4 +1,4 @@
-# Fingermouse 2.9.2
+# Fingermouse 2.9.3
 
 Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
@@ -40,7 +40,7 @@ Right-click the Dock icon and choose **Open Screenshots Folder**. Fingermouse fo
 
 ## Minimise the front window
 
-Focus the window you want to put away. With your control hand, raise only your middle finger and hold it upright for **0.48 seconds**. Keep the other fingers curled. Your thumb can rest against your index finger. A countdown briefly replaces the top speed slider. Lower your finger before it finishes to cancel. After a successful hold, relax your hand for half a second to use the gesture again.
+Focus the window you want to put away. With your control hand, raise only your middle finger and hold it upright for **0.2 seconds**. Keep the other fingers curled. Your thumb can rest against your index finger. A countdown briefly replaces the top speed slider. Lower your finger before it finishes to cancel. After a successful hold, relax your hand for half a second to use the gesture again.
 
 The gesture minimises one focused window. Changing focus during the hold cancels it. A full-screen window or an app that does not support minimising stays open. Practice recognises the sign without acting on the desktop. Turn it on or off under **Gestures → Middle finger to minimise window**.
 
@@ -90,7 +90,7 @@ When one hand is selected, the other hand can still adjust these sliders. An unc
 | Park | Curl your index with thumb away. Relax briefly, reposition in view and re-extend within about two seconds to resume from the same spot. |
 | Right-click | Aim and touch thumb to index with your middle, ring and little fingers raised. Hold briefly to open the menu once. The optional thumb-to-middle tap still works if you keep your hand still. |
 | Scroll | Aim at the window, then raise index and middle fingers in a V. Move slowly for small steps. The page follows your hand. Flick up toward the bottom of the page or down toward the top. Return to an L or open your palm to brake. |
-| Minimise | Hold only your middle finger up for 0.48 seconds. Lower it to reset. |
+| Minimise | Hold only your middle finger up for 0.2 seconds. Lower it to reset. |
 | Skydive | Focus a text field. Extend thumb and little finger and curl the other three for half a second. Face your palm either way. Lower the sign before repeating. Fingermouse uses Skydive’s Start Voice or Stop Voice command when available and Control–Space to bring up the composer. The shortcut does not submit text or end the session. |
 | Switch desktops | Swipe an open palm horizontally, then return to the L to steer. Control and arrow shortcuts must be enabled and another desktop must be available. |
 | Zoom | In Both, pinch both hands at the same time with the hands well apart before starting a drag. Spread or close them. Zoom uses Command plus or minus in the focused app. Optional one-hand zoom uses a sideways middle pinch. |
@@ -103,3 +103,10 @@ Pointer smoothing responds to movement speed and direction. Small changes in fin
 Allow **Fingermouse** (it may appear as **HandScroll**) in Camera and Accessibility. Use one copy of the app. The previous prototype was called HandScrollMouse. Quit that copy before starting this one. An existing numerical calibration is imported on first launch when available. If a permission points to an obsolete build, use Show app in Finder and reselect the installed app in Privacy & Security. Fingermouse rechecks automatically.
 
 Camera frames stay on your Mac. Calibration uses a temporary mirrored preview. The live monitor draws only hand joints. Settings and numerical calibration measurements persist locally. Accessibility enables pointer events, shortcuts, checking nearby controls for target assistance and minimising the focused window. The surfer gesture checks Skydive’s voice menu and whether its overlay is visible. Screenshots use ScreenCaptureKit to capture a still image of your selected region on release. Fingermouse excludes its own overlay and the pointer, records no audio or video and never uploads the PNGs.
+
+
+## Energy use on Mac
+
+Open Settings → ? → Energy use for the last 30 seconds of app activity. This estimate uses local macOS process counters. The camera and other system services may draw additional power. Readings stay in memory on this Mac.
+
+When your hand leaves the frame, Fingermouse reduces how often it checks for a hand. Full tracking resumes on the first detection. Pause to turn off the camera.
