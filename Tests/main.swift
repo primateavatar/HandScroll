@@ -1806,4 +1806,18 @@ do {
     expect(meter.average==nil,"Discard stale measurements after sleep")
 }
 
+do {
+    var watch = FrameWatchdog()
+    expect(watch.poll(at:0,lastFrame:0,ready:true,modal:false) == .wait,"Frame watcher starts normally")
+    expect(watch.poll(at:9,lastFrame:0,ready:true,modal:false) == .resume,"Long menu or blocked alert cannot cause a camera timeout")
+    expect(watch.poll(at:10,lastFrame:9.9,ready:true,modal:true) == .suspend,"Modal alerts suspend input")
+    expect(watch.poll(at:18,lastFrame:9.9,ready:true,modal:true) == .suspend,"Keep input suspended for the full dialog")
+    expect(watch.poll(at:19,lastFrame:9.9,ready:true,modal:false) == .resume,"Restart the frame deadline on dismissal")
+    for t in 20...23 { precondition(watch.poll(at:Double(t),lastFrame:19,ready:true,modal:false) == .wait) }
+    expect(watch.poll(at:24,lastFrame:19,ready:true,modal:false) == .timeout,"Real loss of camera frames still times out")
+    var cold = FrameWatchdog()
+    for t in 0...12 { precondition(cold.poll(at:Double(t),lastFrame:0,ready:false,modal:false) == .wait) }
+    expect(cold.poll(at:13,lastFrame:0,ready:false,modal:false) == .timeout,"Cold-start deadline remains enforced")
+}
+
 print("\(passed) checks passed. No system input posted.")

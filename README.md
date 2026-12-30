@@ -28,7 +28,7 @@ This beta installer is unsigned. Windows may flag or block it. Keep security pro
 
 [Download for Mac](https://fingermouse.app/#mac) · [Mac gestures](Documentation/Gestures.md)
 
-The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.9.3-macOS.dmg` is `8cf7f00bd8f41be4bd1c3784c6a2252b7bbee566f020c6c65e5711c9e6507191`.
+The Mac version uses Swift, AppKit, SwiftUI, AVFoundation and Vision. The app inside the DMG is signed by Rex Machina Pte. Ltd. and notarised by Apple. The website requests a verified Google email for the free download. The native app needs no account. The SHA-256 for `Fingermouse-2.9.4-macOS.dmg` is `04cdf17c285bf257844cf8cd4e17b537fe9bc814cf780ec44a2ed6a1facd36dc`.
 
 Fingermouse was previously called HandRiot and HandScroll. Quit the old app. If it’s named HandScroll in Applications, rename it Fingermouse there first. Open the DMG and drag Fingermouse into Applications. Choose Replace when prompted, then open Fingermouse from Applications. The signing identity and calibration stay the same. Earlier screenshots remain in `Pictures/HandScroll`.
 

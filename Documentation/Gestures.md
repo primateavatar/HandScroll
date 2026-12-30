@@ -1,4 +1,4 @@
-# Fingermouse 2.9.3
+# Fingermouse 2.9.4
 
 Open **Fingermouse**. A saved calibration and working camera and Accessibility access take you straight to the real mouse. Look for **Mouse on**, then a hand preview and two slim sliders in the bottom right.
 
