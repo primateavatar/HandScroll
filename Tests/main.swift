@@ -1820,4 +1820,33 @@ do {
     expect(cold.poll(at:13,lastFrame:0,ready:false,modal:false) == .timeout,"Cold-start deadline remains enforced")
 }
 
+// Feed live recognizers in practice without creating a driver or capture service.
+func taught(_ lesson:Lesson,_ frames:[[Hand]],_ tracking:Tracking = Tracking()) -> Bool {
+    var practice = LessonPractice()
+    for (i,hands) in frames.enumerated() {
+        _ = practice.step(lesson,hands,at:Double(i)*0.04,aspect:1.6,tracking:tracking)
+    }
+    return practice.feedback.checked
+}
+let tourAim = pointOn + (1...9).map { [finger(0.8+Double($0)*0.025)] }
+expect(taught(.aim,tourAim) && !taught(.aim,pointOn),"Aim needs cursor travel")
+expect(!taught(.aim,tourAim,Tracking(side:.left)),"Wrong hand cannot earn progress")
+expect(taught(.click,singleTap) && !taught(.click,holdOn+openAgain),"Practice click requires an actual tap")
+expect(taught(.drag,highlighted+releasedText) && !taught(.drag,highlighted+noHand) && !taught(.drag,holdOn+openAgain),"Practice drag needs travel and deliberate release")
+expect(taught(.scroll,up) && !taught(.scroll,pointOn),"Peace scroll moves sample")
+expect(taught(.doubleClick,singleTap+squeeze+openAgain) && !taught(.doubleClick,singleTap),"Double click needs a pair")
+expect(taught(.rightClick,pointOn+shortcutHold) && !taught(.rightClick,singleTap),"Context click")
+expect(taught(.minimise,bird) && !taught(.minimise,Array(bird.prefix(4))),"Minimise needs sustained pose")
+expect(taught(.swipe,right) && !taught(.swipe,bird),"Switch practice desktop")
+expect(taught(.voice,shaka) && !taught(.voice,up),"Practise voice shortcut locally")
+expect(taught(.screenshot,shot25) && !taught(.screenshot,pull25),"Practice capture needs actual release")
+expect(taught(.zoom,both,dual) && taught(.lock,lock,dual),"Optional two-hand training")
+let oneTour = Lesson.steps(Tracking(),Options())
+expect(!oneTour.contains(.zoom) && oneTour.prefix(4) == [.welcome,.aim,.click,.calibrate],"Aim and click before reach")
+expect(Lesson.minimise.resumed(on:oneTour,calibrated:false) == .calibrate,"No missing profile bypass")
+expect(Lesson.swipe.resumed(on:Lesson.steps(Tracking(),Options(spaces:false)),calibrated:true) == .voice,"Disabled gesture never blocks return")
+expect(!taught(.calibrate,tourAim) && !taught(.finish,singleTap),"Only a valid calibration and explicit finish can advance")
+expect(DesktopSetup.accessibility.surface(settings:false,learning:true) == .prompt && DesktopSetup.calibrating.surface(settings:false,learning:true) == .guide,"Permission and calibration surfaces take priority")
+expect(DesktopSetup.active.surface(settings:true,learning:true) == .settings && DesktopSetup.active.surface(settings:false,learning:false) == .hud,"Settings and completed walkthrough routes")
+expect(DesktopSetup.calibrate.surface(settings:false,learning:true) == .lessons && DesktopSetup.active.surface(settings:false,learning:true) == .lessons,"Practice owns both sides of calibration")
 print("\(passed) checks passed. No system input posted.")

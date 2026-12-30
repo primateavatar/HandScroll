@@ -74,7 +74,63 @@ final class Controller: ObservableObject {
 
     @Published private(set) var settingsOpen = false
     private var lastSurface:Surface?
-    var surface:Surface { nextStep.surface(settings:settingsOpen) }
+    @Published private var checkpoint = Lesson(rawValue:UserDefaults.standard.string(forKey:"gestureCourseV1") ?? "") ?? .welcome {
+        didSet { UserDefaults.standard.set(checkpoint.rawValue,forKey:"gestureCourseV1") }
+    }
+    @Published private(set) var feedback = LessonFeedback()
+    private var practice = LessonPractice()
+    private var checkedAt:Double?
+    var course:[Lesson] { Lesson.steps(tracking,options) }
+    var lesson:Lesson { checkpoint.resumed(on:course,calibrated:profile != nil) }
+    var surface:Surface { nextStep.surface(settings:settingsOpen,learning:checkpoint != .done) }
+
+    private func restartPractice() {
+        practice = LessonPractice(); checkedAt = nil
+        if feedback != LessonFeedback() { feedback = LessonFeedback() }
+    }
+    private func setLesson(_ value:Lesson) {
+        restartPractice()
+        checkpoint = value
+    }
+    func replayLessons() {
+        guard !calibrating else { return }
+        setLesson(.welcome)
+        settingsOpen = false
+        refresh()
+    }
+    func previousLesson() {
+        guard surface == .lessons, let i = course.firstIndex(of:lesson), i > 0 else { return }
+        setLesson(course[i-1])
+    }
+    func startLesson(_ displayed:Lesson) {
+        guard surface == .lessons, lesson == displayed else { return }
+        switch displayed {
+        case .welcome: setLesson(.aim)
+        case .calibrate: calibrate()
+        case .finish: useDesktop()
+        default: break
+        }
+    }
+    func useDesktop() {
+        guard surface == .lessons, profile != nil, lesson == .welcome || lesson == .finish else { return }
+        setLesson(.done)
+        refresh()
+    }
+    private func advanceLesson() {
+        if let i = course.firstIndex(of:lesson), i+1 < course.count { setLesson(course[i+1]) }
+    }
+    private func practise(_ frame:HandFrame) {
+        guard lesson.interactive else { return }
+        if let checkedAt {
+            if frame.time-checkedAt >= 1.05 { advanceLesson() }
+            return
+        }
+        let result = practice.step(lesson,frame.hands,at:frame.time,aspect:frame.aspect,
+                                   tracking:tracking,options:options,profiles:profiles,
+                                   gain:gain,hold:hold,precision:precision,stability:stability)
+        if result != feedback { feedback = result }
+        if result.checked { checkedAt = frame.time }
+    }
     private var setupOpen:Bool { surface != .hud }
     @Published var showMonitor = (UserDefaults.standard.object(forKey:"handMonitor") as? Bool) ?? true {
         didSet {
@@ -159,11 +215,12 @@ final class Controller: ObservableObject {
         .next(camera:cameraStatus,asking:askingCamera,accessibility:accessible,ready:ready,
               paused:paused,locked:locked,problem:problem,calibrating:calibrating,calibrated:profile != nil)
     }
-    var live: Bool { nextStep.allowsInput(settings:settingsOpen,sleeping:sleeping) }
+    var live: Bool { surface == .hud && nextStep.allowsInput(settings:settingsOpen,sleeping:sleeping) }
     var status: String {
         if drawing { return "Draw mode" }
         if calibrating { return "Calibrating" }
         if settingsOpen { return "Settings" }
+        if surface == .lessons { return "Gesture walkthrough" }
         if live { return "Live" }
         return nextStep.detail
     }
@@ -176,7 +233,8 @@ final class Controller: ObservableObject {
         refresh()
     }
     func selectHand(_ selection:Tracking) {
-        guard !calibrating, settingsOpen || nextStep == .calibrate else { return }
+        guard !calibrating, settingsOpen || nextStep == .calibrate || surface == .lessons else { return }
+        if checkpoint != .done && selection != tracking { setLesson(.welcome) }
         tracking = selection
         refresh()
     }
@@ -214,12 +272,14 @@ final class Controller: ObservableObject {
     func cancelCalibration() { calibrator = nil; resetInput(); refreshIcon(); resize?() }
     func finishFit(_ session:Calibrator) {
         guard session.step == .complete, session.quick || session.check == 9, session.result.valid else { return }
+        let learningReach = lesson == .calibrate && !session.quick
         profiles.save(session.result)
         persistFits()
         if !session.quick { gain = 1 }
         if session.result.steadiness != nil && stability == .off { stability = .balanced }
         resetInput()
         calibrator = nil
+        if learningReach && profile != nil { setLesson(.scroll) }
         settingsOpen = false
         refresh()
     }
@@ -505,6 +565,7 @@ final class Controller: ObservableObject {
     }
 
     private func resetInput(keepPreview:Bool = false,keepDrawing:Bool = false) {
+        if checkpoint != .done { restartPractice() }
         scrub = InkPalm(); inkFocus = nil
         if drawing && keepDrawing {
             stopPen(CACurrentMediaTime())
@@ -671,6 +732,7 @@ final class Controller: ObservableObject {
             } else { calibrator = session }
             return
         }
+        if surface == .lessons { practise(frame); return }
         // A monitor is a view of the camera, not a side effect of desktop input.
         // Keep it live during the Spaces animation and physical mouse takeover.
         if showMonitor && !drawing && surface == .hud && now - lastPreview >= 1.0/24.0 {

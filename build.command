@@ -13,6 +13,7 @@ app="$tmp/HandScroll.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 plutil -lint Info.plist
 cp Info.plist "$app/Contents/"
+cp Resources/Lessons/{aim,click,scroll,minimise,voice}.webp "$app/Contents/Resources/"
 common=(-swift-version 5 -module-cache-path "$SWIFT_MODULECACHE_PATH")
 xcrun swiftc "${common[@]}" Tools/Icon.swift -o "$tmp/MakeIcon"
 "$tmp/MakeIcon" "$tmp/icon" "$app/Contents/Resources/HandScroll.icns"

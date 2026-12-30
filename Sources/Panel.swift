@@ -121,7 +121,7 @@ private struct Guide: View {
 
 private enum Selection:String,CaseIterable { case either = "Either", left = "Left", right = "Right", both = "Both" }
 
-private struct HandPicker: View {
+struct HandPicker: View {
     @ObservedObject var model:Controller
     private var choice:Binding<Selection> {
         Binding {
@@ -207,6 +207,7 @@ struct Panel: View {
                 Spacer()
                 Menu {
                     Button("Open Screenshots Folder") { model.openShots() }
+                    Button("Gesture walkthrough…") { model.replayLessons() }
                     Button("Energy use…") {
                         let alert = NSAlert()
                         alert.messageText = "Fingermouse energy use"

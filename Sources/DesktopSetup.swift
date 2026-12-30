@@ -2,7 +2,7 @@ import AVFoundation
 
 // A live mouse is the default when the hardware, permissions and profile
 // agree. There is no separate "start" flag to become stale.
-enum Surface: Equatable { case prompt, settings, guide, hud }
+enum Surface: Equatable { case prompt, settings, guide, lessons, hud }
 
 enum DesktopSetup: Equatable {
     case requestCamera, cameraSettings, restricted, waitingForCamera
@@ -29,9 +29,10 @@ enum DesktopSetup: Equatable {
         return .active
     }
 
-    func surface(settings:Bool) -> Surface {
+    func surface(settings:Bool, learning:Bool = false) -> Surface {
         if self == .calibrating { return .guide }
         if settings { return .settings }
+        if learning && (self == .active || self == .calibrate || self == .unlock) { return .lessons }
         // The HUD also handles unlocking by gesture.
         return self == .active || self == .unlock ? .hud : .prompt
     }
